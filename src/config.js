@@ -19,7 +19,7 @@ try {
   // Ignore config read errors
 }
 
-// Priority: env var > config.json > default
+// Priority: config.json > env var > default
 if (!dataDir) {
   dataDir = process.env.STATIC_HTML_HOST_DATA_DIR
     ? path.resolve(process.env.STATIC_HTML_HOST_DATA_DIR)

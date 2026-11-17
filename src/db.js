@@ -1,4 +1,4 @@
-const Database = require('better-sqlite3');
+const Database = require('./db/driver');
 const config = require('./config');
 const { ensureDir } = require('./services/fileUtils');
 const { siteKindCheck } = require('./services/fileTypes');

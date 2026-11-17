@@ -6,16 +6,8 @@
 
 源码运行：
 
-- Node.js 20 或更高版本
-- 安装 `better-sqlite3` 时需要能编译原生模块
-  - Windows：Visual Studio Build Tools，含“使用 C++ 的桌面开发”
-  - Linux（Debian/Ubuntu）：`build-essential` 和 `python3`
-
-Windows 安装包：
-
-- 构建机需要 Node.js 20+、npm，以及上述 C++ 构建工具
-- 目标机器不需要安装 Node.js
-- 可选的 Python 管理器需要 Python 3.9+，仅构建时需要
+- Node.js 22.13 或更高版本（数据库使用 Node.js 内置 `node:sqlite`）
+- 不需要安装 C++ 构建工具，也不需要编译原生模块
 
 ## 方式一：源码运行
 
@@ -40,18 +32,19 @@ Static HTML Host running at http://127.0.0.1:3000/admin
 
 以下命令以 Debian/Ubuntu 为例，项目目录使用 `/opt/static-html-host`，数据目录使用 `/var/lib/static-html-host`。其他发行版把安装包命令换成对应的包管理器即可。
 
-安装 Node.js 20+ 和编译依赖：
+安装 Node.js 22.13+（无需编译工具链，数据库使用 Node.js 内置的 `node:sqlite`）：
 
 ```bash
 sudo apt update
-sudo apt install -y build-essential python3
+sudo apt install -y nodejs npm
+node -v   # 需要 v22.13.0 或更高
 ```
 
 将项目放到 `/opt/static-html-host` 后安装依赖并前台验证：
 
 ```bash
 cd /opt/static-html-host
-npm install
+npm ci --omit=dev
 npm start
 ```
 
@@ -67,7 +60,7 @@ WorkingDirectory=/opt/static-html-host
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
 Environment=STATIC_HTML_HOST_DATA_DIR=/var/lib/static-html-host
-ExecStart=/usr/bin/node src/server.js
+ExecStart=/usr/bin/node scripts/start.js
 Restart=on-failure
 User=www-data
 
@@ -102,34 +95,37 @@ sudo systemctl stop static-html-host
 
 只给本机使用时保持 `HOST=127.0.0.1`，再用 Nginx 反向代理到公网。需要局域网直接访问时，把 `HOST` 改为 `0.0.0.0`，并在防火墙放行对应端口。不要把管理端口直接暴露到公网。
 
-## 方式三：Windows 可执行文件
+## 方式三：Windows 自包含运行包
 
 在项目根目录执行：
 
 ```powershell
-npm run build:win
+npm run build:bundle
 ```
 
-也可以双击或运行 [build-win.cmd](build-win.cmd)、[build-win.ps1](build-win.ps1)，它们都会调用同一条命令。
-
-注意：[build-win.ps1](build-win.ps1) 会先结束本机全部 `node.exe` 进程。构建前请保存其他正在运行的 Node 程序。
-
-构建产物在 `dist`：
-
-| 文件 | 作用 |
-|---|---|
-| `static-html-host-server.exe` | 后端服务 |
-| `Static HTML Host.exe` | 图形启动器，默认自动拉起同目录下的后端并打开管理页 |
-
-把这两个 exe 放在同一目录。首次启动会在该目录生成 `data`，以及启动器自己的 `launcher-settings.json`（监听地址、端口、是否自动启动）。
-
-可选的 Python 管理器：
+需要同时生成 zip 时：
 
 ```powershell
-npm run build:python-launcher
+npm run build:bundle -- --zip
 ```
 
-产物为 `dist\Static HTML Host Manager.exe`。它只负责启动、停止和设置开机任务，仍然依赖同目录或项目中的后端程序。脚本未安装 PyInstaller 时会自动执行 `pip install pyinstaller`。
+脚本会安装生产依赖、复制当前机器的 Node.js 运行时，输出到 `dist\DemoHub-win-x64`：
+
+| 内容 | 作用 |
+|---|---|
+| `start.bat` | 启动脚本，默认监听 `0.0.0.0:3000` |
+| `runtime\node.exe` | 随包 Node.js，目标机器无需安装 |
+| `src`、`node_modules` | 应用代码与生产依赖（无原生模块） |
+| `data` | 首次启动自动生成 |
+
+把整个文件夹复制到 Windows 服务器，双击 `start.bat` 即可，浏览器访问 `http://服务器IP:3000/admin`。
+
+如需指定其他 Node 运行时：
+
+```powershell
+$env:DEMOHUB_BUNDLE_NODE = "D:\nodejs\node.exe"
+npm run build:bundle
+```
 
 ## 配置
 
@@ -155,8 +151,6 @@ npm start
 }
 ```
 
-打包后的项目根目录是 exe 所在目录。`server-entry.js` 会把数据目录默认设为 exe 旁的 `data`，但同目录的 `config.json` 仍然可以覆盖它。
-
 `data` 目录包含：
 
 - `app.db`：站点、用户、会话和系统设置
@@ -169,7 +163,9 @@ npm start
 
 ## 对外访问
 
-默认只允许本机访问。需要局域网访问时，把 `HOST` 设为 `0.0.0.0`，或在 Windows 图形启动器里把监听地址改成 `0.0.0.0` 后重启服务。同时在系统防火墙中放行对应端口。Linux 上修改 systemd 单元中的 `Environment=HOST=...` 后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart static-html-host`。
+默认只允许本机访问。需要局域网访问时，把 `HOST` 设为 `0.0.0.0`，或修改 systemd 单元中的 `Environment=HOST=...` 后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart static-html-host`。
+
+运行包的 `start.bat` 默认 `HOST=0.0.0.0`，双击即可对外监听。同时在系统防火墙中放行对应端口。
 
 不要把管理端口直接暴露到公网。如需公网使用，放在反向代理后面，并只开放代理端口。
 
@@ -177,18 +173,17 @@ npm start
 
 Linux 使用方式二中的 systemd 单元，`systemctl enable` 之后会随系统启动。
 
-Windows 上，Python 管理器可以把后端注册为计划任务 `StaticHtmlHostService`。注册或删除该任务需要以管理员身份运行管理器。不使用管理器时，把 `static-html-host-server.exe` 加入任务计划程序，并将起始目录设为 exe 所在目录，以便找到 `config.json` 和 `data`。
+Windows 运行包可以把 `start.bat` 放到启动文件夹，或在任务计划程序中创建开机任务。
 
 ## 升级
 
-源码升级：拉取新代码后执行 `npm install`，再重启服务。Linux 上执行 `sudo systemctl restart static-html-host`。数据库迁移会在启动时自动执行。
+源码升级：拉取新代码后执行 `npm ci --omit=dev`，再重启服务。Linux 上执行 `sudo systemctl restart static-html-host`。数据库迁移会在启动时自动执行。
 
-安装包升级：停止正在运行的 `Static HTML Host.exe` 和 `static-html-host-server.exe`，替换这两个 exe，保留原目录中的 `data`、`config.json` 和 `launcher-settings.json`。
+运行包升级：停止正在运行的 `start.bat` / Node 进程，替换整个运行包目录，保留原目录中的 `data`。
 
 ## 常见问题
 
-- 端口被占用：修改 `PORT`，或结束已有的 `node`、`node.exe`、`static-html-host-server.exe` 进程。Linux 上可用 `sudo ss -ltnp | grep 3000` 查看占用进程。
-- `npm install` 在 `better-sqlite3` 失败：确认 Node.js 为 20 或更高版本。Windows 安装 C++ 构建工具；Linux 安装 `build-essential` 和 `python3`。然后删除 `node_modules` 再安装。
+- 端口被占用：修改 `PORT`，或结束已有的 `node` 进程。Linux 上可用 `sudo ss -ltnp | grep 3000` 查看占用进程。
+- 启动时报 Node.js 版本过低：数据库依赖 Node.js 内置的 `node:sqlite`，需升级到 22.13 或更高版本，或使用带运行时的 Windows 运行包。
 - Linux 上 systemd 启动失败：用 `journalctl -u static-html-host -n 50` 查看原因。常见情况是 `node` 路径不对，或运行用户不能写数据目录。
-- 打包后的页面没有原来的站点：数据仍在源码目录的 `data`，而 exe 默认使用自己目录下的 `data`。用 `config.json` 的 `data_dir` 指回原来的数据目录。
-- 图形启动器没有反应：确认 `static-html-host-server.exe` 与 `Static HTML Host.exe` 在同一目录，并且该目录可写。
+- 页面没有原来的站点：数据在旧的 `data` 目录，把运行包/源码的 `STATIC_HTML_HOST_DATA_DIR` 指向它，或直接复制过去。

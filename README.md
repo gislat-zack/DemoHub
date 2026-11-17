@@ -19,7 +19,7 @@ DemoHub 用来在本机集中托管、分享和整理静态网页。演示原型
 ## 运行
 
 ```bash
-npm install
+npm ci --omit=dev
 npm start
 ```
 
@@ -29,7 +29,7 @@ npm start
 http://127.0.0.1:3000/admin
 ```
 
-默认监听 `127.0.0.1:3000`，本机可直接使用。需要局域网或公网访问时，可在 `src/config.js` 中修改 `host` 为 `0.0.0.0`，或通过反向代理对外暴露。
+默认监听 `127.0.0.1:3000`，本机可直接使用。需要局域网或公网访问时，设置环境变量 `HOST=0.0.0.0` 后启动，或通过反向代理对外暴露。
 
 ## 首次使用
 
@@ -95,13 +95,13 @@ http://127.0.0.1:3000/admin
 ## 数据目录
 
 - 默认数据目录为 `data/`，保存上传文件和 SQLite 数据库。
-- SQLite 使用 better-sqlite3，迁移脚本在 `src/migrations/`。
+- SQLite 使用 Node.js 内置的 `node:sqlite`，迁移逻辑在 `src/db.js`。
 - 存储位置自定义后，下次启动时生效；当前目录不会自动迁移数据，需要手动复制。
 
 ## 技术栈
 
-- 后端：Node.js + Express。
-- 数据库：better-sqlite3，键值配置表和迁移版本表。
+- 后端：Node.js 22.13+ + Express。
+- 数据库：Node.js 内置 `node:sqlite`，键值配置表和迁移版本表。
 - 上传处理：Multer（表单）、yauzl（ZIP）、自定义 MHTML multipart 解析器。
 - 密码存储：scrypt，会话 Cookie 7 天有效，带 CSRF Token。
 - 前端：管理页服务端渲染（EJS 风格模板），纯 CSS 和原生 JS，无构建步骤。
