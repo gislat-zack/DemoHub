@@ -18,8 +18,6 @@ const PAGE_ICON_GROUPS = [
   { label: '天气/自然', icons: ['sun','sunrise','sunset','moon','cloud-sun','cloud-moon','snowflake','wind','waves','droplet','thermometer','leaf','flower-2'] }
 ];
 
-const PAGE_ICONS = Array.from(new Set(PAGE_ICON_GROUPS.flatMap((g) => g.icons)));
-
 function buildSiteSelectOptions(sites, selectedId) {
   if (!sites || sites.length === 0) return '<option value="">（请先在网站管理中上传站点）</option>';
   return sites.map((s) => {

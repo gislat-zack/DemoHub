@@ -1,4 +1,4 @@
-const { layout, escapeHtml, renderToast } = require('./layout');
+const { layout, renderToast } = require('./layout');
 
 function registerPage({ query = {}, isFirstUser, settings = null }) {
   const alert = query.error ? renderToast(query.error, 'error') : '';

@@ -4,8 +4,6 @@ const path = require('path');
 const MAX_DEPTH = 10;
 const MAX_ENTRIES = 500;
 
-let entryCount = 0;
-
 function formatBytes(bytes) {
   if (!bytes) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB'];
@@ -18,21 +16,21 @@ function formatBytes(bytes) {
   return `${value.toFixed(value >= 10 || unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
 }
 
-async function buildTree(dirPath, depth, parentPath = '') {
-  if (depth > MAX_DEPTH || entryCount >= MAX_ENTRIES) return [];
+async function buildTree(dirPath, depth, state, parentPath = '') {
+  if (depth > MAX_DEPTH || state.count >= MAX_ENTRIES) return [];
 
   const entries = await fs.readdir(dirPath, { withFileTypes: true });
   const result = [];
 
   for (const entry of entries) {
-    if (entryCount >= MAX_ENTRIES) break;
-    entryCount += 1;
+    if (state.count >= MAX_ENTRIES) break;
+    state.count += 1;
 
     const fullPath = path.join(dirPath, entry.name);
     const relativePath = parentPath ? `${parentPath}/${entry.name}` : entry.name;
 
     if (entry.isDirectory()) {
-      const children = await buildTree(fullPath, depth + 1, relativePath);
+      const children = await buildTree(fullPath, depth + 1, state, relativePath);
       result.push({
         name: entry.name,
         path: relativePath,
@@ -65,8 +63,7 @@ async function buildTree(dirPath, depth, parentPath = '') {
 }
 
 async function getDirectoryTree(rootPath) {
-  entryCount = 0;
-  return buildTree(rootPath, 0);
+  return buildTree(rootPath, 0, { count: 0 });
 }
 
 module.exports = { getDirectoryTree };

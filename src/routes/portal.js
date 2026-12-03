@@ -1,20 +1,15 @@
 const express = require('express');
-const path = require('path');
-const fsSync = require('fs');
 const crypto = require('crypto');
-const config = require('../config');
 const portalStore = require('../services/portalStore');
 const settingsStore = require('../services/settingsStore');
 const { getDb } = require('../db');
-const { authenticateUser, createSession, setSessionCookie } = require('../services/authService');
+const { getSiteUrl } = require('../services/siteUrl');
+const { escapeHtml } = require('../views/html');
+const { authenticateUser, createSession } = require('../services/authService');
+const { setSessionCookie } = require('../middleware/auth');
+const { checkLoginThrottle, recordLoginFailure, resetLoginThrottle } = require('../services/loginThrottle');
 
 const router = express.Router();
-
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-}
 
 const PORTAL_ACCENTS = ['jingtai', 'lotus', 'vivid', 'newyear', 'soe', 'ink', 'fashion', 'china', 'youth'];
 const LEGACY_ACCENTS = {
@@ -58,7 +53,7 @@ function portalBrandHtml(portal, logoUrl, withFallback) {
   return `<a href="/portal/${portal.slug}" class="portal-brand">${logoHtml}${fallbackHtml}${nameHtml}</a>`;
 }
 
-function portalUserMenu(currentUser) {
+function portalUserMenu(currentUser, csrfToken = '') {
   if (!currentUser) return '';
   const name = currentUser.username || '用户';
   return `<div class="portal-user">
@@ -67,7 +62,10 @@ function portalUserMenu(currentUser) {
     </button>
     <div class="portal-user-menu" role="menu">
       <div class="portal-user-name">${escapeHtml(name)}</div>
-      <a href="/logout" class="portal-user-logout" role="menuitem">退出</a>
+      <form method="post" action="/logout" class="portal-user-logout-form">
+        <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+        <button type="submit" class="portal-user-logout" role="menuitem">退出</button>
+      </form>
     </div>
   </div>`;
 }
@@ -260,15 +258,15 @@ function renderMenu(nodes, activeId, slug, parentPath = '', autoOpen = true) {
   return `<ul class="pm-list depth-0">${nodes.filter((p) => p.visible !== false).map((n) => renderNode(n, parentPath)).join('')}</ul>`;
 }
 
-function wrapInPortalShell(portal, page, menuTreeHtml, frameSrc, currentUser, contentHtml = '') {
+function wrapInPortalShell(portal, page, menuTreeHtml, frameSrc, currentUser, contentHtml = '', csrfToken = '') {
   const logoUrl = resolvePortalLogo(portal);
   const brand = portalBrandHtml(portal, logoUrl, !logoUrl);
-  const logoutLink = portalUserMenu(currentUser);
+  const logoutLink = portalUserMenu(currentUser, csrfToken);
   const frame = contentHtml || `<iframe class="portal-frame" src="${escapeHtml(frameSrc)}" title="${escapeHtml(page.title)}"></iframe>`;
 
   let shell;
   if (portal.layout === 'sidebar') {
-    const sideLogout = portalUserMenu(currentUser);
+    const sideLogout = portalUserMenu(currentUser, csrfToken);
     const footer = `<div class="portal-side-footer">
         ${sideLogout}
         <button type="button" class="portal-side-toggle" aria-label="折叠侧栏" title="折叠侧栏"><i data-lucide="chevrons-left"></i></button>
@@ -297,7 +295,7 @@ ${lucideBootstrapTag()}
 </html>`;
 }
 
-function buildEmptyPortal(portal, currentUser) {
+function buildEmptyPortal(portal, currentUser, csrfToken = '') {
   const pages = portalStore.listPages(portal.id);
   const tree = buildTree(pages);
   const menuTreeHtml = renderMenu(tree, null, portal.slug, '', portal.layout !== 'topbar');
@@ -306,7 +304,7 @@ function buildEmptyPortal(portal, currentUser) {
 
   let shell;
   if (portal.layout === 'sidebar') {
-    const sideLogout = portalUserMenu(currentUser);
+    const sideLogout = portalUserMenu(currentUser, csrfToken);
     const footer = `<div class="portal-side-footer">
         ${sideLogout}
         <button type="button" class="portal-side-toggle" aria-label="折叠侧栏" title="折叠侧栏"><i data-lucide="chevrons-left"></i></button>
@@ -324,7 +322,7 @@ function buildEmptyPortal(portal, currentUser) {
         </div>
       </main>`;
   } else {
-    const topbarRight = portalUserMenu(currentUser);
+    const topbarRight = portalUserMenu(currentUser, csrfToken);
     shell = `
       <header class="portal-topbar">${brand}<nav class="portal-nav">${menuTreeHtml}</nav><div class="portal-topbar-right">${topbarRight}</div></header>
       <main class="portal-main">
@@ -399,7 +397,7 @@ router.get('/:slug/login', (req, res) => {
   res.send(buildPortalLoginHtml(portal, getCsrfToken(req), req.query.error || '', req.query.next || ''));
 });
 
-router.post('/:slug/login', express.urlencoded({ extended: false }), (req, res) => {
+router.post('/:slug/login', express.urlencoded({ extended: false }), async (req, res) => {
   const portal = portalStore.getPortalBySlug(req.params.slug);
   if (!portal) return res.status(404).send('门户不存在');
   const username = String(req.body.username || '').trim();
@@ -410,12 +408,24 @@ router.post('/:slug/login', express.urlencoded({ extended: false }), (req, res) 
     return res.send(buildPortalLoginHtml(portal, getCsrfToken(req), '表单已过期', ''));
   }
 
+  const throttle = checkLoginThrottle(req, username);
+  if (!throttle.allowed) {
+    return res.status(429).send(buildPortalLoginHtml(
+      portal,
+      getCsrfToken(req),
+      `尝试次数过多，请 ${Math.ceil(throttle.retryAfterSeconds / 60)} 分钟后再试`,
+      ''
+    ));
+  }
+
   try {
-    const user = authenticateUser(username, password);
+    const user = await authenticateUser(username, password);
+    resetLoginThrottle(req, username);
     const session = createSession(user.id);
-    setSessionCookie(res, session.token);
+    setSessionCookie(res, session.token, session.expiresAt);
     res.redirect(nextUrl.startsWith('/portal') ? nextUrl : `/portal/${portal.slug}`);
   } catch (err) {
+    recordLoginFailure(req, username);
     res.send(buildPortalLoginHtml(portal, getCsrfToken(req), err.message, ''));
   }
 });
@@ -435,7 +445,7 @@ function proxyPage(req, res) {
   const pages = portalStore.listPages(portal.id);
   const matched = matchPage(pages, rest);
   if (!matched) {
-    if (!rest) return res.send(buildEmptyPortal(portal, req.currentUser));
+    if (!rest) return res.send(buildEmptyPortal(portal, req.currentUser, getCsrfToken(req)));
     return res.status(404).send('页面不存在');
   }
 
@@ -447,10 +457,10 @@ function proxyPage(req, res) {
     const externalUrl = page.externalUrl || '';
     if (page.openMode === 'blank') {
       const card = `<div class="portal-ext-card"><div class="portal-ext-title">${escapeHtml(page.title)}</div><p>这个菜单在新窗口打开。</p><a class="portal-ext-open" href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">打开链接</a></div>`;
-      return res.send(wrapInPortalShell(portal, page, menuTreeHtml, '', req.currentUser, card));
+      return res.send(wrapInPortalShell(portal, page, menuTreeHtml, '', req.currentUser, card, getCsrfToken(req)));
     }
     const embed = `<div class="portal-ext-bar">若页面无法显示，<a href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">在新窗口打开</a></div><iframe class="portal-frame" src="${escapeHtml(externalUrl)}" title="${escapeHtml(page.title)}" referrerpolicy="no-referrer"></iframe>`;
-    return res.send(wrapInPortalShell(portal, page, menuTreeHtml, '', req.currentUser, embed));
+    return res.send(wrapInPortalShell(portal, page, menuTreeHtml, '', req.currentUser, embed, getCsrfToken(req)));
   }
   const db = getDb();
   const site = db.prepare('SELECT * FROM sites WHERE id = ?').get(page.siteId);
@@ -459,43 +469,16 @@ function proxyPage(req, res) {
     return res.status(410).send('关联站点已过期');
   }
 
-  const relativePath = assetPath || site.entry_file;
-  const rootPath = path.resolve(site.root_path);
-  const filePath = path.resolve(rootPath, relativePath);
-  if (filePath !== rootPath && !filePath.startsWith(rootPath + path.sep)) return res.status(403).send('禁止访问');
-  if (!fsSync.existsSync(filePath) || !fsSync.statSync(filePath).isFile()) return res.status(404).send('文件不存在');
+  const relativePath = assetPath || site.entry_file || 'index.html';
+  const targetUrl = getSiteUrl(req, site.id, relativePath);
 
-  // 计算 page 的完整路径（父/子 routePath 拼合）
-  const byId = new Map(pages.map((p) => [p.id, { ...p, children: [] }]));
-  for (const p of pages) if (p.parentId && byId.has(p.parentId)) byId.get(p.parentId).children.push(byId.get(p.id));
-  function getFullPath(node, parentPath) {
-    const fp = parentPath ? `${parentPath}/${node.routePath}` : node.routePath;
-    if (node.id === page.id) return fp;
-    for (const c of node.children) { const r = getFullPath(c, fp); if (r) return r; }
-    return null;
+  // 站点内容只从独立端口输出，门户仅提供外壳并通过跨源 iframe 嵌入；
+  // 历史 content/资源直链统一 302 到站点端口，避免主域同源执行站点脚本。
+  if (assetPath || req.query.content === '1') {
+    return res.redirect(302, targetUrl);
   }
-  const pageFullPath = pages.filter((p) => !p.parentId).map((r) => getFullPath(byId.get(r.id), '')).find(Boolean) || page.routePath;
 
-  if (filePath.toLowerCase().endsWith('.html') || filePath.toLowerCase().endsWith('.htm')) {
-    const assetDir = assetPath.includes('/') ? assetPath.slice(0, assetPath.lastIndexOf('/') + 1) : '';
-    const baseHref = `/portal/${slug}/${pageFullPath}/${assetDir}`;
-    if (!assetPath && req.query.content !== '1') {
-      const tree = buildTree(pages);
-      const menuTreeHtml = renderMenu(tree, page.id, slug, '', portal.layout !== 'topbar');
-      const frameSrc = `/portal/${slug}/${pageFullPath}/?content=1`;
-      return res.send(wrapInPortalShell(portal, page, menuTreeHtml, frameSrc, req.currentUser));
-    }
-    const rawHtml = fsSync.readFileSync(filePath, 'utf8');
-    return res.type('html').send(injectBase(rawHtml, baseHref));
-  }
-  res.sendFile(filePath);
-}
-
-function injectBase(html, baseHref) {
-  const tag = `<base href="${escapeHtml(baseHref)}">`;
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (match) => `${match}${tag}`);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (match) => `${match}<head>${tag}</head>`);
-  return `<!DOCTYPE html><html><head><meta charset="utf-8">${tag}</head><body>${html}</body></html>`;
+  return res.send(wrapInPortalShell(portal, page, menuTreeHtml, targetUrl, req.currentUser, '', getCsrfToken(req)));
 }
 
 function matchPage(pages, rest) {

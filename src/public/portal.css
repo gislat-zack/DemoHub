@@ -316,9 +316,11 @@ body.portal-side-collapsed > .portal-side .portal-side-toggle svg {
   border-bottom: 1px solid #eef0f3; margin-bottom: 6px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.portal-user-logout-form { margin: 0; }
 .portal-user-logout {
   display: block; padding: 8px 10px; border-radius: 6px;
   font-size: 14px; color: #303133;
+  width: 100%; text-align: left; background: none; border: 0; font-family: inherit; cursor: pointer;
 }
 .portal-user-logout:hover { background: #f5f7fa; color: #cf3b38; }
 body.portal-layout-sidebar > .portal-side .portal-side-footer { padding-left: 8px; }

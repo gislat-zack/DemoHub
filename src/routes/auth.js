@@ -10,6 +10,7 @@ const {
   deleteSession
 } = require('../services/authService');
 const { setSessionCookie, clearSessionCookie, requireCsrf } = require('../middleware/auth');
+const { checkLoginThrottle, recordLoginFailure, resetLoginThrottle } = require('../services/loginThrottle');
 
 const router = express.Router();
 
@@ -31,12 +32,21 @@ router.get('/login', (req, res) => {
 });
 
 router.post('/login', async (req, res) => {
+  const username = req.body.username;
+  const throttle = checkLoginThrottle(req, username);
+  if (!throttle.allowed) {
+    redirectWithError(res, '/login', new Error(`尝试次数过多，请 ${Math.ceil(throttle.retryAfterSeconds / 60)} 分钟后再试`));
+    return;
+  }
+
   try {
-    const user = await authenticateUser(req.body.username, req.body.password);
+    const user = await authenticateUser(username, req.body.password);
+    resetLoginThrottle(req, username);
     const session = createSession(user.id);
     setSessionCookie(res, session.token, session.expiresAt);
     res.redirect(req.body.next || '/admin');
   } catch (error) {
+    recordLoginFailure(req, username);
     redirectWithError(res, '/login', error);
   }
 });

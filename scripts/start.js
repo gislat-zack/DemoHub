@@ -69,5 +69,6 @@ try {
 
 console.log(`[DemoHub] 数据目录：${dataDir}`);
 console.log(`[DemoHub] 监听地址：http://${process.env.HOST}:${process.env.PORT}/admin`);
+console.log(`[DemoHub] 站点端口：${process.env.SITES_PORT || (Number(process.env.PORT) + 1)}（可用 SITES_PORT 覆盖）`);
 
 require('../src/server');

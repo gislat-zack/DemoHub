@@ -1,4 +1,4 @@
-const { layout, escapeHtml, iconSvg, renderToast } = require('./layout');
+const { layout, escapeHtml, renderToast } = require('./layout');
 
 function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [] }) {
   const siteName = settings.site_name || 'DemoHub';
@@ -188,7 +188,12 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 <label class="settings-label">
                   <span>对外分享地址</span>
                   <input name="publicBaseUrl" value="${escapeHtml(settings.public_base_url || '')}" maxlength="200" placeholder="留空则跟随当前访问地址，例如 http://192.168.1.11:3000">
-                  <div class="storage-hint">留空时，网站管理、文件管理和仪表盘里的访问地址跟随你打开后台所用的地址。填写后，这些链接固定使用该地址，方便在本机管理、把局域网或域名链接分享出去。以后换成域名，只改这一项即可。管理页预览、目录树和门户内嵌仍使用当前访问地址。</div>
+                  <div class="storage-hint">留空时，网站管理、文件管理和仪表盘里的访问地址跟随你打开后台所用的地址。填写后，这些链接固定使用该地址，方便在本机管理、把局域网或域名链接分享出去。以后换成域名，只改这一项即可。</div>
+                </label>
+                <label class="settings-label">
+                  <span>站点访问地址</span>
+                  <input name="publicSitesBaseUrl" value="${escapeHtml(settings.public_sites_base_url || '')}" maxlength="200" placeholder="留空则自动使用主机名 + 站点端口，例如 http://192.168.1.11:3001">
+                  <div class="storage-hint">站点内容运行在独立端口（默认 3001），与后台隔离，避免上传的网页脚本读取管理接口。留空时按“对外分享地址”的主机名自动替换为站点端口；分享地址也为空时，跟随当前访问地址的主机名。</div>
                 </label>
                 <div class="settings-actions">
                   <button type="submit">保存</button>

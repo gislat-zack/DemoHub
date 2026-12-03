@@ -392,37 +392,8 @@ function runMigrations() {
     `);
   });
 
-  applyMigrationWithForeignKeysOff(14, () => {
-    db.exec(`
-      CREATE TABLE sites_v14 (
-        id TEXT PRIMARY KEY,
-        original_name TEXT NOT NULL,
-        kind TEXT NOT NULL CHECK (kind IN (${siteKindCheck()})),
-        root_path TEXT NOT NULL,
-        entry_file TEXT NOT NULL DEFAULT 'index.html',
-        size_bytes INTEGER NOT NULL DEFAULT 0,
-        file_count INTEGER NOT NULL DEFAULT 1,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL,
-        folder_id TEXT,
-        visit_count INTEGER NOT NULL DEFAULT 0,
-        last_visited_at TEXT,
-        access_days INTEGER NOT NULL DEFAULT 365
-      );
-
-      INSERT INTO sites_v14 (
-        id, original_name, kind, root_path, entry_file, size_bytes, file_count,
-        created_at, updated_at, folder_id, visit_count, last_visited_at, access_days
-      )
-      SELECT
-        id, original_name, kind, root_path, entry_file, size_bytes, file_count,
-        created_at, updated_at, folder_id, visit_count, last_visited_at, access_days
-      FROM sites;
-
-      DROP TABLE sites;
-      ALTER TABLE sites_v14 RENAME TO sites;
-      CREATE INDEX IF NOT EXISTS idx_sites_folder_id ON sites(folder_id);
-    `);
+  applyMigration(15, () => {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_sites_created_at ON sites(created_at)');
   });
 }
 

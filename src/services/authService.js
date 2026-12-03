@@ -244,6 +244,7 @@ function getSessionByToken(token) {
       sessions.user_id AS userId,
       sessions.csrf_token AS csrfToken,
       sessions.expires_at AS expiresAt,
+      sessions.last_seen_at AS lastSeenAt,
       users.username,
       users.role,
       users.status
@@ -259,7 +260,11 @@ function getSessionByToken(token) {
     return null;
   }
 
-  getDb().prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(nowIso(), session.id);
+  // 节流写入，避免每个静态资源请求都更新一次会话表
+  const lastSeen = new Date(session.lastSeenAt || 0).getTime();
+  if (Date.now() - lastSeen > 60 * 1000) {
+    getDb().prepare('UPDATE sessions SET last_seen_at = ? WHERE id = ?').run(nowIso(), session.id);
+  }
 
   return {
     id: session.id,

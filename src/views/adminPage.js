@@ -58,10 +58,10 @@ function renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, vi
 
   return sites.map((site) => {
     const url = `${baseUrl}/sites/${site.id}/`;
-    const previewUrl = `/sites/${site.id}/`;
+    const previewUrl = `${baseUrl}/sites/${site.id}/`;
     const dirBtn = site.kind === 'html' || isAssetKind(site.kind)
       ? ''
-      : `<a class="act tree-btn" data-site-id="${escapeHtml(site.id)}" data-site-name="${escapeHtml(site.originalName)}" href="javascript:void(0)">目录</a>`;
+      : `<a class="act tree-btn" data-site-id="${escapeHtml(site.id)}" data-site-name="${escapeHtml(site.originalName)}" data-site-base="${escapeHtml(baseUrl)}" href="javascript:void(0)">目录</a>`;
     const preview = previewMode(site.kind);
     const previewBtn = preview
       ? `<button type="button" class="act" data-preview-url="${escapeHtml(previewUrl)}" data-preview-type="${escapeHtml(preview)}" data-preview-name="${escapeHtml(site.originalName)}">预览</button>`
@@ -252,8 +252,9 @@ function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount,
         treeCloseBtn.addEventListener('click', closeTreeModal);
 
         var currentTreeSiteId = '';
+        var currentTreeSiteBase = '';
         function treeFileUrl(rel) {
-          return '/sites/' + currentTreeSiteId + '/' + String(rel || '').split('/').map(encodeURIComponent).join('/');
+          return currentTreeSiteBase + '/sites/' + currentTreeSiteId + '/' + String(rel || '').split('/').map(encodeURIComponent).join('/');
         }
         function renderNode(node, depth) {
           var indent = depth * 18;
@@ -281,6 +282,7 @@ function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount,
           if (!btn) return;
           var siteId = btn.getAttribute('data-site-id');
           currentTreeSiteId = siteId;
+          currentTreeSiteBase = btn.getAttribute('data-site-base') || '';
           var siteName = btn.getAttribute('data-site-name');
           treeTitleEl.textContent = siteName + ' — 目录结构';
           treeBody.innerHTML = '<div class="tree-loading">加载中...</div>';

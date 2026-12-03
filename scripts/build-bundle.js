@@ -47,7 +47,7 @@ function writeStartBatch() {
     'if not defined STATIC_HTML_HOST_DATA_DIR set "STATIC_HTML_HOST_DATA_DIR=%CD%\\data"',
     'set "NODE_EXE=%CD%\\runtime\\node.exe"',
     'if not exist "%NODE_EXE%" set "NODE_EXE=node"',
-    'echo [DemoHub] 正在启动，默认地址 http://127.0.0.1:%PORT%/admin',
+    'echo [DemoHub] 正在启动，默认地址 http://%HOST%:%PORT%/admin',
     '"%NODE_EXE%" "%CD%\\src\\server.js"',
     'if errorlevel 1 pause'
   ];

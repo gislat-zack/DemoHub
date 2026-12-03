@@ -76,7 +76,7 @@ function renderSiteTable({ sites, folders, csrfToken, selectedFolderId, baseUrl 
 
   const rows = sites.map((site) => {
     const url = `${baseUrl}/sites/${site.id}/`;
-    const previewUrl = `/sites/${site.id}/`;
+    const previewUrl = `${baseUrl}/sites/${site.id}/`;
     const preview = previewMode(site.kind);
     const previewBtn = preview
       ? `<button type="button" class="act" data-preview-url="${escapeHtml(previewUrl)}" data-preview-type="${escapeHtml(preview)}" data-preview-name="${escapeHtml(site.originalName)}">预览</button>`

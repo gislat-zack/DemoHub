@@ -1,4 +1,5 @@
 const fs = require('fs/promises');
+const fsSync = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
@@ -10,8 +11,51 @@ const { extractMhtml } = require('./mhtmlExtractor');
 const { normalizeUploadedFilename } = require('./filenameUtils');
 const { kindFromFilename, isAssetKind } = require('./fileTypes');
 
+// 自定义存储：在写盘过程中累计本次请求的总字节数，超限立即中断，避免先把超大内容落盘
+function createUploadStorage(maxTotalBytes) {
+  return {
+    _handleFile(req, file, cb) {
+      const targetPath = path.join(config.uploadsDir, crypto.randomUUID());
+      const writeStream = fsSync.createWriteStream(targetPath);
+      let size = 0;
+      let failed = false;
+      req._uploadedTotal = req._uploadedTotal || 0;
+
+      const fail = (error) => {
+        if (failed) return;
+        failed = true;
+        file.stream.unpipe(writeStream);
+        file.stream.destroy();
+        writeStream.destroy();
+        fs.rm(targetPath, { force: true }).catch(() => {});
+        cb(error);
+      };
+
+      file.stream.on('data', (chunk) => {
+        if (failed) return;
+        size += chunk.length;
+        req._uploadedTotal += chunk.length;
+        if (req._uploadedTotal > maxTotalBytes) {
+          fail(new Error('上传内容总大小超过限制'));
+        }
+      });
+      file.stream.on('error', fail);
+      writeStream.on('error', fail);
+      writeStream.on('finish', () => {
+        if (failed) return;
+        cb(null, { path: targetPath, size });
+      });
+      file.stream.pipe(writeStream);
+    },
+
+    _removeFile(req, file, cb) {
+      fs.rm(file.path, { force: true }).then(() => cb(null), cb);
+    }
+  };
+}
+
 const upload = multer({
-  dest: config.uploadsDir,
+  storage: createUploadStorage(config.maxUploadTotalBytes),
   limits: {
     fileSize: config.maxUploadBytes,
     files: config.zipLimits.maxEntries

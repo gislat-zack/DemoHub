@@ -1,6 +1,6 @@
 # 静态网页托管系统部署指引
 
-本文说明三种部署方式：用 Node.js 直接运行源码、在 Linux 上以 systemd 常驻运行，或在 Windows 上打包成可执行文件后分发。服务端代码不区分操作系统。Windows 安装包和图形启动器不能在 Linux 上使用。默认只监听本机 `127.0.0.1:3000`。
+本文说明三种部署方式：用 Node.js 直接运行源码、在 Linux 上以 systemd 常驻运行，或在 Windows 上打包成可执行文件后分发。服务端代码不区分操作系统。Windows 安装包和图形启动器不能在 Linux 上使用。默认管理端口 `3000`、站点端口 `3001`，均监听 `0.0.0.0`。
 
 ## 环境要求
 
@@ -21,7 +21,8 @@ npm start
 启动成功时控制台会输出：
 
 ```text
-Static HTML Host running at http://127.0.0.1:3000/admin
+Static HTML Host running at http://0.0.0.0:3000/admin
+站点访问地址：http://0.0.0.0:3001/sites/{siteId}/
 ```
 
 浏览器打开该地址。数据库为空时，第一个注册用户自动成为已审批管理员；之后注册的用户需要管理员审批。
@@ -57,8 +58,9 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/static-html-host
-Environment=HOST=127.0.0.1
+Environment=HOST=0.0.0.0
 Environment=PORT=3000
+Environment=SITES_PORT=3001
 Environment=STATIC_HTML_HOST_DATA_DIR=/var/lib/static-html-host
 ExecStart=/usr/bin/node scripts/start.js
 Restart=on-failure
@@ -93,7 +95,7 @@ sudo journalctl -u static-html-host -f
 sudo systemctl stop static-html-host
 ```
 
-只给本机使用时保持 `HOST=127.0.0.1`，再用 Nginx 反向代理到公网。需要局域网直接访问时，把 `HOST` 改为 `0.0.0.0`，并在防火墙放行对应端口。不要把管理端口直接暴露到公网。
+默认 `HOST=0.0.0.0` 会监听所有网卡。只给本机使用时改为 `HOST=127.0.0.1`，再用 Nginx 反向代理到公网。直接对外监听时，务必在防火墙放行管理端口和站点端口，不要裸奔管理端口。
 
 ## 方式三：Windows 自包含运行包
 
@@ -129,13 +131,16 @@ npm run build:bundle
 
 ## 配置
 
-监听地址和端口使用环境变量，未设置时为 `127.0.0.1` 和 `3000`：
+监听地址和端口使用环境变量，未设置时为 `0.0.0.0`、管理端口 `3000`、站点端口 `3001`：
 
 ```powershell
 $env:HOST = "0.0.0.0"
 $env:PORT = "3000"
+$env:SITES_PORT = "3001"
 npm start
 ```
+
+站点端口用于隔离上传内容，不能与 `PORT` 相同；不设置时自动取 `PORT + 1`。
 
 数据目录按下面的顺序决定：
 
@@ -163,9 +168,9 @@ npm start
 
 ## 对外访问
 
-默认只允许本机访问。需要局域网访问时，把 `HOST` 设为 `0.0.0.0`，或修改 systemd 单元中的 `Environment=HOST=...` 后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart static-html-host`。
+默认监听 `0.0.0.0`，局域网内可直接访问管理端口和站点端口。只想本机访问时，把 `HOST` 设为 `127.0.0.1`，或修改 systemd 单元中的 `Environment=HOST=...` 后执行 `sudo systemctl daemon-reload` 和 `sudo systemctl restart static-html-host`。
 
-运行包的 `start.bat` 默认 `HOST=0.0.0.0`，双击即可对外监听。同时在系统防火墙中放行对应端口。
+运行包的 `start.bat` 默认 `HOST=0.0.0.0`，双击即可对外监听。站点端口默认 `3001`，需要时用 `SITES_PORT` 覆盖。
 
 不要把管理端口直接暴露到公网。如需公网使用，放在反向代理后面，并只开放代理端口。
 

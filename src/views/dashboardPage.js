@@ -129,14 +129,13 @@ function renderDashboardCharts(chartData = {}) {
   </div>`;
 }
 
-function dashboardPage({ sites, folders, totalCount, ungroupedCount, recentSites, chartData = {}, currentUser, csrfToken, baseUrl, settings, dataSize, diskStats }) {
+function dashboardPage({ sites, folders, totalCount, recentSites, chartData = {}, currentUser, csrfToken, settings, dataSize, diskStats }) {
   const totalFiles = sites.reduce((sum, site) => sum + Number(site.fileCount || 0), 0);
   const totalSize = sites.reduce((sum, site) => sum + Number(site.sizeBytes || 0), 0);
 
   const recentRows = recentSites.length === 0
     ? '<tr><td colspan="6" class="empty-cell">暂无站点，点击右上角“上传文件”开始。</td></tr>'
     : recentSites.map((site) => {
-      const url = `${baseUrl}/sites/${site.id}/`;
       return `<tr>
         <td>
           <div class="file-cell">

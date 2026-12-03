@@ -50,6 +50,12 @@ function expiredPage(site) {
 </html>`;
 }
 
+function isPageView(req) {
+  if (req.method !== 'GET') return false;
+  const ext = path.extname(req.path).toLowerCase();
+  return ext === '' || ext === '.html' || ext === '.htm';
+}
+
 router.use('/:siteId', (req, res, next) => {
   const { siteId } = req.params;
   if (!siteIdPattern.test(siteId)) {
@@ -72,15 +78,17 @@ router.use('/:siteId', (req, res, next) => {
     return res.status(410).send(expiredPage(site));
   }
 
-  // Fire-and-forget: record visit asynchronously
-  try { incrementVisitCount(siteId); logVisit(siteId); } catch (_e) {}
-
   const entry = String(site.entryFile || 'index.html').replace(/\\/g, '/');
   const safeEntry = entry && !entry.startsWith('/') && !entry.split('/').includes('..');
   const atRoot = req.path === '/' || req.path === '';
   if (safeEntry && atRoot && entry.includes('/')) {
     const encoded = entry.split('/').map((segment) => encodeURIComponent(segment)).join('/');
     return res.redirect(302, `/sites/${siteId}/${encoded}`);
+  }
+
+  // 只统计页面浏览，静态资源（css/js/图片等）不计入访问量
+  if (isPageView(req)) {
+    try { incrementVisitCount(siteId); logVisit(siteId); } catch (_e) {}
   }
 
   express.static(site.rootPath, {

@@ -106,17 +106,44 @@ function chooseEntryFile(requested, htmlFiles) {
 async function pipeToFile(readStream, targetPath, expectedSize) {
   await ensureDir(path.dirname(targetPath));
 
-  await new Promise((resolve, reject) => {
-    const writeStream = fs.createWriteStream(targetPath, { flags: 'wx' });
-    readStream.on('error', reject);
-    writeStream.on('error', reject);
-    writeStream.on('finish', resolve);
-    readStream.pipe(writeStream);
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      const writeStream = fs.createWriteStream(targetPath, { flags: 'wx' });
+      let written = 0;
+      let failed = false;
 
-  const stat = await fsp.stat(targetPath);
-  if (stat.size !== expectedSize) {
-    throw new Error('ZIP 解压文件大小异常');
+      const fail = (error) => {
+        if (failed) return;
+        failed = true;
+        readStream.unpipe(writeStream);
+        readStream.destroy();
+        writeStream.destroy();
+        reject(error);
+      };
+
+      // 按实际写入字节数校验，防止头部声明大小与实际解压结果不符的压缩炸弹
+      readStream.on('data', (chunk) => {
+        if (failed) return;
+        written += chunk.length;
+        if (written > expectedSize) {
+          fail(new Error('ZIP 解压文件大小异常'));
+        }
+      });
+      readStream.on('error', fail);
+      writeStream.on('error', fail);
+      writeStream.on('finish', () => {
+        if (failed) return;
+        if (written !== expectedSize) {
+          reject(new Error('ZIP 解压文件大小异常'));
+          return;
+        }
+        resolve();
+      });
+      readStream.pipe(writeStream);
+    });
+  } catch (error) {
+    await fsp.rm(targetPath, { force: true }).catch(() => {});
+    throw error;
   }
 }
 

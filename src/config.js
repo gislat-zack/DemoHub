@@ -26,10 +26,14 @@ if (!dataDir) {
     : path.join(projectRoot, 'data');
 }
 
+const port = Number(process.env.PORT || 3000);
+
 module.exports = {
   projectRoot,
-  host: process.env.HOST || '127.0.0.1',
-  port: Number(process.env.PORT || 3000),
+  host: process.env.HOST || '0.0.0.0',
+  port,
+  sitesHost: process.env.SITES_HOST || process.env.HOST || '0.0.0.0',
+  sitesPort: Number(process.env.SITES_PORT || (port + 1)),
   dataDir,
   dbPath: path.join(dataDir, 'app.db'),
   uploadsDir: path.join(dataDir, 'uploads'),
@@ -37,6 +41,7 @@ module.exports = {
   logoDir: path.join(dataDir, 'logo'),
   navIconDir: path.join(dataDir, 'nav-icons'),
   maxUploadBytes: 50 * 1024 * 1024,
+  maxUploadTotalBytes: 200 * 1024 * 1024,
   zipLimits: {
     maxEntries: 1000,
     maxExtractedBytes: 200 * 1024 * 1024,

@@ -1,12 +1,4 @@
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
+const { escapeHtml } = require('./html');
 const { iconFile } = require('../services/fileTypes');
 
 function formatBytes(bytes) {
@@ -353,7 +345,10 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
       function previewSrc(url) {
         try {
           var parsed = new URL(url, window.location.href);
-          return parsed.pathname + parsed.search + parsed.hash;
+          if (parsed.origin === window.location.origin) {
+            return parsed.pathname + parsed.search + parsed.hash;
+          }
+          return parsed.href;
         } catch (_error) {
           return url;
         }
