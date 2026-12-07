@@ -19,13 +19,17 @@ const { upload, handleUploadedFile, handleFolderUpload } = require('../../servic
 const { removeDir, assertInside } = require('../../services/fileUtils');
 const { createDownloadJob, getDownloadJob, publicJob } = require('../../services/downloadJobs');
 const { getDirectoryTree } = require('../../services/dirTree');
+const { listVersions, listAllVersionDirs } = require('../../services/siteVersionStore');
+const { rollbackSite } = require('../../services/publishService');
 const { requireAuth, requireAdmin, requireCsrf } = require('../../middleware/auth');
+const { siteVersionsPage } = require('../../views/siteVersionsPage');
 const {
   currentFolderQuery,
   adminRedirect,
   currentView,
   redirectWithError,
-  validateFolderId
+  validateFolderId,
+  getShareBaseUrl
 } = require('./lib');
 
 const router = express.Router();
@@ -207,8 +211,14 @@ router.post('/admin/sites/:id/delete', requireCsrf, async (req, res) => {
   }
 
   try {
-    assertInside(config.sitesDir, site.rootPath);
-    await removeDir(site.rootPath);
+    const dirs = new Set(listAllVersionDirs(site.id).map((item) => item.rootPath));
+    dirs.add(site.rootPath);
+    for (const dir of dirs) {
+      assertInside(config.sitesDir, dir);
+    }
+    for (const dir of dirs) {
+      await removeDir(dir);
+    }
     deleteSite(site.id);
     res.redirect(adminRedirect({ view, folder, deleted: '1' }));
   } catch (error) {
@@ -242,6 +252,35 @@ router.get('/admin/sites/:id/tree', requireAuth, requireAdmin, async (req, res) 
     res.json({ tree });
   } catch (error) {
     res.status(500).json({ error: error.message || '读取目录失败' });
+  }
+});
+
+router.get('/admin/sites/:id/versions', requireAdmin, (req, res) => {
+  const site = getSite(req.params.id);
+  if (!site) {
+    res.redirect(adminRedirect({ error: '站点不存在或已删除' }));
+    return;
+  }
+
+  res.send(siteVersionsPage({
+    site,
+    versions: listVersions(site.id),
+    query: req.query,
+    currentUser: req.currentUser,
+    csrfToken: req.csrfToken,
+    settings: req.appSettings,
+    dataSize: req.dataSize,
+    diskStats: req.diskStats,
+    baseUrl: getShareBaseUrl(req)
+  }));
+});
+
+router.post('/admin/sites/:id/rollback/:version', requireAdmin, requireCsrf, (req, res) => {
+  try {
+    rollbackSite(req.params.id, Number(req.params.version));
+    res.redirect(`/admin/sites/${encodeURIComponent(req.params.id)}/versions?updated=1`);
+  } catch (error) {
+    res.redirect(`/admin/sites/${encodeURIComponent(req.params.id)}/versions?error=${encodeURIComponent(error.message)}`);
   }
 });
 

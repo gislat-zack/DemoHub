@@ -5,6 +5,8 @@ const { initDb } = require('./db');
 const { attachCurrentUser } = require('./middleware/auth');
 const authRoutes = require('./routes/auth');
 const adminRoutes = require('./routes/admin');
+const apiRoutes = require('./routes/api');
+const skillRoutes = require('./routes/skill');
 const portalRoutes = require('./routes/portal');
 const { startMaintenance } = require('./services/maintenance');
 const { getSiteBase } = require('./services/siteUrl');
@@ -38,6 +40,8 @@ async function main() {
   app.use('/portal-static', express.static(path.join(__dirname, 'public'), { fallthrough: false }));
 
   app.use(authRoutes);
+  app.use('/api/v1', apiRoutes);
+  app.use('/skill', skillRoutes);
   app.use('/portal', portalRoutes);
   app.use(adminRoutes);
   // 站点改由独立端口提供，这里只保留旧链接的跳转，避免历史书签失效

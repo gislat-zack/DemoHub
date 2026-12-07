@@ -77,6 +77,51 @@ http://127.0.0.1:3000/admin
 - 网站管理页顶部搜索框可按站点名称或访问地址过滤。
 - 门户列表（导航页）会为每个门户按固定规则分配默认图标，图标底色跟随该门户主题色。
 
+## Agent 发布接口
+
+Agent 平台可以通过 REST API 直接发布站点，无需登录管理页。
+
+1. 管理员进入「系统设置 → API 访问」，创建 Token 并勾选权限（读取 / 发布更新 / 删除）。
+2. Token 只在创建时显示一次，请立即保存。
+3. 接口地址：`http://<host>:3000/api/v1`，认证头 `Authorization: Bearer <token>`。
+4. OpenAPI 文档：`GET /api/v1/openapi.json`，可直接导入支持的 Agent 平台。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/sites` | 发布（html / zip / mhtml / 资源 / 文件夹），上传即上线 |
+| PUT | `/sites/{id}` | 更新站点，自动生成新版本 |
+| GET | `/sites` | 列表，支持 `externalId`、`limit`、`offset` |
+| GET | `/sites/{id}` | 详情与版本列表 |
+| GET | `/sites/{id}/versions` | 版本列表，含历史预览地址 |
+| POST | `/sites/{id}/rollback/{version}` | 回滚到指定版本 |
+| DELETE | `/sites/{id}` | 删除站点（需删除权限） |
+| GET | `/whoami` / `/health` | Token 信息 / 健康检查 |
+
+示例：
+
+```bash
+# 发布 ZIP
+curl -X POST http://127.0.0.1:3000/api/v1/sites \
+  -H "Authorization: Bearer dh_xxx" \
+  -F "siteFile=@demo.zip" \
+  -F "externalId=agent-project-1"
+
+# 更新（生成 v2）
+curl -X PUT http://127.0.0.1:3000/api/v1/sites/<siteId> \
+  -H "Authorization: Bearer dh_xxx" \
+  -F "siteFile=@demo-v2.zip"
+
+# 回滚
+curl -X POST http://127.0.0.1:3000/api/v1/sites/<siteId>/rollback/1 \
+  -H "Authorization: Bearer dh_xxx"
+```
+
+- 文件夹上传使用 `siteFiles` + `sitePaths`（JSON 数组，与文件顺序一致）。
+- 每次 `PUT` 都会创建新版本；默认每个站点保留最近 20 个版本（`DEMOHUB_VERSION_RETENTION` 可调），当前版本始终保留。
+- 管理端「网站管理 → 版本」可查看历史版本、预览和回滚。
+- 接口限流 120 次/分钟/Token，调用记录写入 `api_audit_logs`。
+- 上传限制与管理端一致：单文件 50MB、总量 200MB、ZIP 条目与解压上限沿用配置。
+
 ## 用户管理
 
 - 管理员可直接在"用户管理"页点击"新增用户"创建账号，创建后立即可用（状态为已审批）。

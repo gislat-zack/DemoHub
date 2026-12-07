@@ -108,6 +108,8 @@ function main() {
   fs.copyFileSync(path.join(root, 'package-lock.json'), path.join(bundleDir, 'package-lock.json'));
   copyIfExists('src');
   copyIfExists('README.md');
+  copyIfExists('openapi.json');
+  copyIfExists(path.join('.trae', 'skills', 'demohub-publish'));
   fs.mkdirSync(path.join(bundleDir, 'scripts'), { recursive: true });
   fs.copyFileSync(path.join(root, 'scripts', 'start.js'), path.join(bundleDir, 'scripts', 'start.js'));
 

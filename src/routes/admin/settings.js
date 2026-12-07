@@ -9,7 +9,12 @@ const settingsStore = require('../../services/settingsStore');
 const { requireAdmin, requireCsrf } = require('../../middleware/auth');
 const { settingsPage } = require('../../views/settingsPage');
 const { listGroups: listNavGroups } = require('../../services/navStore');
+const { listTokens, createToken, revokeToken, deleteToken } = require('../../services/apiTokenStore');
 const { normalizeShareBase, adminRedirect } = require('./lib');
+
+function buildSkillDownloadUrl(req) {
+  return `${req.protocol}://${req.get('host')}/skill/demohub-publish.zip`;
+}
 
 const router = express.Router();
 
@@ -43,10 +48,45 @@ router.get('/admin/settings', requireAdmin, (req, res) => {
       dataSize: req.dataSize,
       diskStats: req.diskStats,
       currentDataDir: config.dataDir,
-      navGroups: listNavGroups()
+      navGroups: listNavGroups(),
+      apiTokens: listTokens(),
+      skillDownloadUrl: buildSkillDownloadUrl(req)
     }));
   } catch (error) {
     res.redirect(adminRedirect({ error: error.message }));
+  }
+});
+
+router.post('/admin/settings/api-tokens', requireAdmin, requireCsrf, (req, res) => {
+  try {
+    createToken({
+      name: req.body.name,
+      scopes: req.body.scopes,
+      expiresDays: req.body.expiresDays
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect('/admin/settings?tab=api&created=1');
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=api&error=${encodeURIComponent(error.message)}`);
+  }
+});
+
+router.post('/admin/settings/api-tokens/:id/revoke', requireAdmin, requireCsrf, (req, res) => {
+  try {
+    revokeToken(req.params.id);
+    res.redirect('/admin/settings?tab=api&revoked=1');
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=api&error=${encodeURIComponent(error.message)}`);
+  }
+});
+
+router.post('/admin/settings/api-tokens/:id/delete', requireAdmin, requireCsrf, (req, res) => {
+  try {
+    deleteToken(req.params.id);
+    res.redirect('/admin/settings?tab=api&deleted=1');
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=api&error=${encodeURIComponent(error.message)}`);
   }
 });
 

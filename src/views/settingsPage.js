@@ -1,6 +1,6 @@
 const { layout, escapeHtml, renderToast } = require('./layout');
 
-function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [] }) {
+function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [], apiTokens = [], skillDownloadUrl = '' }) {
   const siteName = settings.site_name || 'DemoHub';
   const siteSubtitle = settings.site_subtitle == null ? '系统演示环境' : String(settings.site_subtitle);
   const logoUrl = settings.logo_url || '';
@@ -15,10 +15,45 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
     { id: 'theme', label: '主题' },
     { id: 'register', label: '用户注册' },
     { id: 'share', label: '分享地址' },
+    { id: 'api', label: 'API 访问' },
     { id: 'storage', label: '存储位置' },
     { id: 'nav', label: '导航分组' }
   ];
   const activeTab = tabs.some((item) => item.id === query.tab) ? query.tab : 'basic';
+
+  const tokenRows = apiTokens.length
+    ? apiTokens.map((item) => {
+      const revoked = Boolean(item.revokedAt);
+      const lastUsed = item.lastUsedAt
+        ? new Date(item.lastUsedAt).toLocaleString('zh-CN', { hour12: false })
+        : '从未使用';
+      const tokenCell = item.tokenValue
+        ? `<div class="token-cell"><code id="token-${escapeHtml(item.id)}">${escapeHtml(item.tokenValue)}</code><button type="button" class="act" data-copy-target="token-${escapeHtml(item.id)}">复制</button></div>`
+        : '<span class="muted">旧密钥无法恢复，请重新生成</span>';
+      return `<tr>
+        <td>${escapeHtml(item.name)}</td>
+        <td>${tokenCell}</td>
+        <td>${escapeHtml(item.scopes.join(', ') || '-')}</td>
+        <td class="muted">${escapeHtml(lastUsed)}</td>
+        <td>${revoked ? '已吊销' : '有效'}</td>
+        <td>
+          <div class="actions">
+            ${revoked ? '' : `<form method="post" action="/admin/settings/api-tokens/${escapeHtml(item.id)}/revoke" data-confirm="确认吊销该密钥吗？">
+              <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+              <button class="act" type="submit">吊销</button>
+            </form>`}
+            <form method="post" action="/admin/settings/api-tokens/${escapeHtml(item.id)}/delete" data-confirm="删除后不可恢复，使用该密钥的调用将立即失效，确认删除吗？">
+              <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+              <button class="act act-danger" type="submit">删除</button>
+            </form>
+          </div>
+        </td>
+      </tr>`;
+    }).join('')
+    : '<tr><td colspan="6" class="empty-cell">尚未创建密钥</td></tr>';
+
+  const skillBash = `SKILLS_DIR="/path/to/agent/skills"; mkdir -p "$SKILLS_DIR" && curl -fsSL "${skillDownloadUrl}" -o /tmp/demohub-publish.zip && unzip -o /tmp/demohub-publish.zip -d "$SKILLS_DIR"`;
+  const skillPowerShell = `$SkillsDir="C:\\path\\to\\agent\\skills"; New-Item -ItemType Directory -Force $SkillsDir | Out-Null; Invoke-WebRequest "${skillDownloadUrl}" -OutFile "$env:TEMP\\demohub-publish.zip"; Expand-Archive -Force "$env:TEMP\\demohub-publish.zip" $SkillsDir`;
 
   return layout({
     title: '系统设置',
@@ -42,6 +77,9 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
       ${query.configSaved ? renderToast('存储路径已保存，重启服务后生效。') : ''}
       ${query.navSaved ? renderToast('导航分组已保存。') : ''}
       ${query.navDeleted ? renderToast('导航分组已删除。') : ''}
+      ${query.revoked ? renderToast('密钥已吊销。') : ''}
+      ${query.deleted ? renderToast('密钥已删除。') : ''}
+      ${query.created ? renderToast('密钥已创建。') : ''}
       ${query.error ? renderToast(query.error, 'error') : ''}
 
       <div class="settings-shell">
@@ -202,6 +240,44 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
             </div>
           </section>
 
+          <section class="settings-panel${activeTab === 'api' ? ' active' : ''}" data-settings-panel="api">
+            <div class="settings-card">
+              <div class="settings-title-row">
+                <div class="settings-title">API 访问</div>
+                <button type="button" class="btn btn-primary" id="createKeyBtn">新增密钥</button>
+              </div>
+              <div class="storage-hint">Agent 平台通过 Bearer 密钥调用 <code>/api/v1</code> 发布站点。密钥加密存储并永久显示，请妥善保管。</div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th>密钥</th>
+                    <th>权限</th>
+                    <th>最近使用</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>${tokenRows}</tbody>
+              </table>
+
+              <div class="settings-divider"></div>
+              <div class="settings-title">配套 Skill</div>
+              <div class="storage-hint">下载 Skill 包放入 Agent 平台的 skills 目录，Agent 即可通过自然语言发布、更新和回滚站点。安装包不包含任何密钥。</div>
+              <div class="settings-actions">
+                <a class="btn" href="/skill/demohub-publish.zip" download>下载 Skill（ZIP）</a>
+                <button type="button" class="btn" data-copy-target="skillInstallBash">复制通用安装命令</button>
+              </div>
+              <div class="storage-hint">命令中的目录需替换为你的 Agent 平台技能目录。例如 Trae 用 <code>~/.trae/skills</code>，其他平台按其文档指定。</div>
+              <pre class="settings-command" id="skillInstallBash">${escapeHtml(skillBash)}</pre>
+              <details class="settings-command-details">
+                <summary>Windows PowerShell 安装命令</summary>
+                <pre class="settings-command" id="skillInstallPwsh">${escapeHtml(skillPowerShell)}</pre>
+                <button type="button" class="btn" data-copy-target="skillInstallPwsh">复制 PowerShell 命令</button>
+              </details>
+            </div>
+          </section>
+
           <section class="settings-panel${activeTab === 'storage' ? ' active' : ''}" data-settings-panel="storage">
             <div class="settings-card">
               <div class="settings-title">存储位置</div>
@@ -265,6 +341,39 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
         </div>
       </div>
 
+      <div class="tree-modal" id="keyModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="keyModalTitle">
+        <div class="tree-modal-overlay" id="keyModalOverlay"></div>
+        <div class="tree-modal-card nav-group-dialog">
+          <div class="tree-modal-header">
+            <span class="tree-modal-title" id="keyModalTitle">新增密钥</span>
+            <button type="button" class="tree-modal-close" id="keyModalClose" aria-label="关闭"></button>
+          </div>
+          <form method="post" action="/admin/settings/api-tokens">
+            <div class="nav-group-dialog-body">
+              <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+              <label class="settings-label">
+                <span>密钥名称</span>
+                <input name="name" maxlength="50" required placeholder="例如：Dify 发布机器人">
+              </label>
+              <div class="key-scope-group">
+                <span class="key-scope-title">权限</span>
+                <label class="key-scope-option"><input type="checkbox" name="scopes" value="sites:read" checked>读取站点与版本</label>
+                <label class="key-scope-option"><input type="checkbox" name="scopes" value="sites:write" checked>发布、更新、回滚</label>
+                <label class="key-scope-option"><input type="checkbox" name="scopes" value="sites:delete">删除站点</label>
+              </div>
+              <label class="settings-label">
+                <span>有效期（天，留空为永久）</span>
+                <input name="expiresDays" type="number" min="1" max="3650">
+              </label>
+            </div>
+            <div class="nav-group-dialog-footer">
+              <button type="button" class="btn" id="keyModalCancel">取消</button>
+              <button type="submit" class="btn btn-primary">生成密钥</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
       <div class="tree-modal" id="navGroupModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="navGroupTitle">
         <div class="tree-modal-overlay" id="navGroupOverlay"></div>
         <div class="tree-modal-card nav-group-dialog">
@@ -322,6 +431,54 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
             document.querySelectorAll('[data-settings-panel]').forEach(function (panel) {
               panel.classList.toggle('active', panel.getAttribute('data-settings-panel') === id);
             });
+          });
+        });
+
+        var keyModal = document.getElementById('keyModal');
+        var createKeyBtn = document.getElementById('createKeyBtn');
+        function openKeyModal() {
+          if (!keyModal) return;
+          keyModal.style.display = 'flex';
+          document.body.style.overflow = 'hidden';
+          var nameInput = keyModal.querySelector('input[name="name"]');
+          if (nameInput) nameInput.focus();
+        }
+        function closeKeyModal() {
+          if (!keyModal) return;
+          keyModal.style.display = 'none';
+          document.body.style.overflow = '';
+        }
+        if (createKeyBtn) createKeyBtn.addEventListener('click', openKeyModal);
+        var keyModalOverlay = document.getElementById('keyModalOverlay');
+        var keyModalClose = document.getElementById('keyModalClose');
+        var keyModalCancel = document.getElementById('keyModalCancel');
+        if (keyModalOverlay) keyModalOverlay.addEventListener('click', closeKeyModal);
+        if (keyModalClose) keyModalClose.addEventListener('click', closeKeyModal);
+        if (keyModalCancel) keyModalCancel.addEventListener('click', closeKeyModal);
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape' && keyModal && keyModal.style.display === 'flex') closeKeyModal();
+        });
+
+        document.querySelectorAll('[data-copy-target]').forEach(function (button) {          button.addEventListener('click', function () {
+            var target = document.getElementById(button.getAttribute('data-copy-target'));
+            if (!target) return;
+            var text = target.textContent.trim();
+            var done = function () {
+              var original = button.textContent;
+              button.textContent = '已复制';
+              setTimeout(function () { button.textContent = original; }, 1500);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).then(done, function () {});
+            } else {
+              var area = document.createElement('textarea');
+              area.value = text;
+              document.body.appendChild(area);
+              area.select();
+              document.execCommand('copy');
+              document.body.removeChild(area);
+              done();
+            }
           });
         });
 

@@ -395,6 +395,68 @@ function runMigrations() {
   applyMigration(15, () => {
     db.exec('CREATE INDEX IF NOT EXISTS idx_sites_created_at ON sites(created_at)');
   });
+
+  applyMigration(16, () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS api_tokens (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        token_prefix TEXT NOT NULL DEFAULT '',
+        token_hash TEXT NOT NULL UNIQUE,
+        scopes TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        last_used_at TEXT,
+        expires_at TEXT,
+        revoked_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_api_tokens_hash ON api_tokens(token_hash);
+
+      CREATE TABLE IF NOT EXISTS api_audit_logs (
+        id TEXT PRIMARY KEY,
+        token_id TEXT,
+        action TEXT NOT NULL,
+        target_id TEXT,
+        ip TEXT,
+        status TEXT NOT NULL,
+        message TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_api_audit_created ON api_audit_logs(created_at);
+
+      ALTER TABLE sites ADD COLUMN external_id TEXT;
+      ALTER TABLE sites ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';
+      ALTER TABLE sites ADD COLUMN current_version INTEGER NOT NULL DEFAULT 1;
+
+      CREATE TABLE IF NOT EXISTS site_versions (
+        id TEXT PRIMARY KEY,
+        site_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        root_path TEXT NOT NULL,
+        entry_file TEXT NOT NULL DEFAULT 'index.html',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        file_count INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'manual',
+        token_id TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+      );
+
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_site_versions_site_version ON site_versions(site_id, version);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_sites_external_id ON sites(external_id) WHERE external_id IS NOT NULL;
+
+      INSERT OR IGNORE INTO site_versions (
+        id, site_id, version, root_path, entry_file, size_bytes, file_count, source, token_id, created_at
+      )
+      SELECT
+        'v1-' || id, id, 1, root_path, entry_file, size_bytes, file_count, 'manual', NULL, created_at
+      FROM sites;
+    `);
+  });
+
+  applyMigration(17, () => {
+    db.exec("ALTER TABLE api_tokens ADD COLUMN token_value TEXT NOT NULL DEFAULT ''");
+  });
 }
 
 async function initDb() {

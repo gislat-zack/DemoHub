@@ -1,0 +1,255 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DemoHub Publish API",
+    "version": "1.0.0",
+    "description": "供 Agent 平台调用的静态站点发布接口。上传即发布，每次更新生成新版本。"
+  },
+  "servers": [
+    { "url": "http://127.0.0.1:3000/api/v1" }
+  ],
+  "security": [
+    { "bearerAuth": [] }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "在系统设置 → API 访问 中生成的 Token"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": { "type": "string" },
+              "message": { "type": "string" }
+            }
+          }
+        }
+      },
+      "Version": {
+        "type": "object",
+        "properties": {
+          "version": { "type": "integer" },
+          "url": { "type": "string" },
+          "entryFile": { "type": "string" },
+          "sizeBytes": { "type": "integer" },
+          "fileCount": { "type": "integer" },
+          "source": { "type": "string" },
+          "createdAt": { "type": "string" }
+        }
+      },
+      "Site": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "url": { "type": "string" },
+          "externalId": { "type": "string", "nullable": true },
+          "version": { "type": "integer" },
+          "entryFile": { "type": "string" },
+          "kind": { "type": "string" },
+          "sizeBytes": { "type": "integer" },
+          "fileCount": { "type": "integer" },
+          "source": { "type": "string" },
+          "accessDays": { "type": "integer" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        }
+      },
+      "UploadForm": {
+        "type": "object",
+        "properties": {
+          "siteFile": {
+            "type": "string",
+            "format": "binary",
+            "description": "单文件：html / zip / mhtml / 图片 / svg / pdf"
+          },
+          "siteFiles": {
+            "type": "array",
+            "items": { "type": "string", "format": "binary" },
+            "description": "文件夹上传时的多个文件"
+          },
+          "sitePaths": {
+            "type": "string",
+            "description": "文件夹上传时与 siteFiles 对应的相对路径 JSON 数组"
+          },
+          "entryFile": {
+            "type": "string",
+            "description": "可选主 HTML 文件；不传则自动寻找 index.html"
+          },
+          "externalId": {
+            "type": "string",
+            "description": "创建时可选，Agent 侧项目标识，重复创建返回 409"
+          },
+          "accessDays": {
+            "type": "integer",
+            "description": "访问有效期天数，默认 365，0 表示永久"
+          },
+          "folderName": {
+            "type": "string",
+            "description": "文件夹上传时的显示名称"
+          }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "健康检查",
+        "security": [],
+        "responses": {
+          "200": { "description": "服务正常" }
+        }
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "summary": "获取 OpenAPI 文档",
+        "security": [],
+        "responses": {
+          "200": { "description": "OpenAPI JSON" }
+        }
+      }
+    },
+    "/whoami": {
+      "get": {
+        "summary": "当前 Token 信息",
+        "responses": {
+          "200": { "description": "Token 名称与权限" },
+          "401": { "description": "未认证", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
+    "/sites": {
+      "get": {
+        "summary": "站点列表",
+        "parameters": [
+          { "name": "externalId", "in": "query", "schema": { "type": "string" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 50, "maximum": 200 } },
+          { "name": "offset", "in": "query", "schema": { "type": "integer", "default": 0 } }
+        ],
+        "responses": {
+          "200": {
+            "description": "站点列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/Site" } },
+                    "limit": { "type": "integer" },
+                    "offset": { "type": "integer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "发布新站点（上传即上线）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": { "$ref": "#/components/schemas/UploadForm" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "发布成功",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Site" } } }
+          },
+          "400": { "description": "参数或文件错误" },
+          "409": { "description": "externalId 已存在" }
+        }
+      }
+    },
+    "/sites/{id}": {
+      "get": {
+        "summary": "站点详情与版本列表",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "站点详情" },
+          "404": { "description": "站点不存在" }
+        }
+      },
+      "put": {
+        "summary": "更新站点（生成新版本）",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": { "$ref": "#/components/schemas/UploadForm" }
+            }
+          }
+        },
+        "responses": {
+          "200": { "description": "更新成功", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Site" } } } },
+          "404": { "description": "站点不存在" }
+        }
+      },
+      "delete": {
+        "summary": "删除站点（需要 sites:delete 权限）",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "删除成功" },
+          "403": { "description": "缺少删除权限" },
+          "404": { "description": "站点不存在" }
+        }
+      }
+    },
+    "/sites/{id}/versions": {
+      "get": {
+        "summary": "版本列表",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "版本列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "siteId": { "type": "string" },
+                    "currentVersion": { "type": "integer" },
+                    "items": { "type": "array", "items": { "$ref": "#/components/schemas/Version" } }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sites/{id}/rollback/{version}": {
+      "post": {
+        "summary": "回滚到指定版本",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+          { "name": "version", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": {
+          "200": { "description": "回滚成功", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Site" } } } },
+          "404": { "description": "站点或版本不存在" }
+        }
+      }
+    }
+  }
+}

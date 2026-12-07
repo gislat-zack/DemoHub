@@ -10,10 +10,12 @@ function createSite(site) {
   getDb().prepare(`
     INSERT INTO sites (
       id, original_name, kind, root_path, entry_file,
-      size_bytes, file_count, folder_id, access_days, created_at, updated_at
+      size_bytes, file_count, folder_id, access_days,
+      external_id, source, current_version, created_at, updated_at
     ) VALUES (
       @id, @originalName, @kind, @rootPath, @entryFile,
-      @sizeBytes, @fileCount, @folderId, @accessDays, @createdAt, @updatedAt
+      @sizeBytes, @fileCount, @folderId, @accessDays,
+      @externalId, @source, @currentVersion, @createdAt, @updatedAt
     )
   `).run({
     id: site.id,
@@ -25,6 +27,9 @@ function createSite(site) {
     fileCount: site.fileCount || 1,
     folderId: site.folderId || null,
     accessDays: site.accessDays != null ? site.accessDays : 365,
+    externalId: site.externalId || null,
+    source: site.source || 'manual',
+    currentVersion: site.currentVersion || 1,
     createdAt: now,
     updatedAt: now
   });
@@ -39,14 +44,29 @@ function normalizeSite(site) {
 }
 
 function buildSiteQuery(options = {}) {
-  let where = '';
+  const conditions = [];
   const params = [];
 
   if (options.folderId) {
-    where = 'WHERE sites.folder_id = ?';
+    conditions.push('sites.folder_id = ?');
     params.push(options.folderId);
   } else if (options.ungrouped) {
-    where = 'WHERE sites.folder_id IS NULL';
+    conditions.push('sites.folder_id IS NULL');
+  }
+  if (options.externalId) {
+    conditions.push('sites.external_id = ?');
+    params.push(options.externalId);
+  }
+
+  const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+  let pagination = '';
+  if (options.limit) {
+    pagination = 'LIMIT ?';
+    params.push(Number(options.limit));
+    if (options.offset) {
+      pagination = 'LIMIT ? OFFSET ?';
+      params.push(Number(options.offset));
+    }
   }
 
   return {
@@ -64,12 +84,16 @@ function buildSiteQuery(options = {}) {
         sites.visit_count AS visitCount,
         sites.last_visited_at AS lastVisitedAt,
         sites.access_days AS accessDays,
+        sites.external_id AS externalId,
+        sites.source,
+        sites.current_version AS currentVersion,
         sites.created_at AS createdAt,
         sites.updated_at AS updatedAt
       FROM sites
       LEFT JOIN folders ON folders.id = sites.folder_id
       ${where}
       ORDER BY sites.created_at DESC
+      ${pagination}
     `,
     params
   };
@@ -103,6 +127,9 @@ function getSite(id) {
       sites.visit_count AS visitCount,
       sites.last_visited_at AS lastVisitedAt,
       sites.access_days AS accessDays,
+      sites.external_id AS externalId,
+      sites.source,
+      sites.current_version AS currentVersion,
       sites.created_at AS createdAt,
       sites.updated_at AS updatedAt
     FROM sites
@@ -116,6 +143,38 @@ function getSite(id) {
 function moveSiteToFolder(siteId, folderId) {
   getDb().prepare('UPDATE sites SET folder_id = ?, updated_at = ? WHERE id = ?')
     .run(folderId || null, nowIso(), siteId);
+}
+
+function updateSiteContent(siteId, fields) {
+  const columns = {
+    rootPath: 'root_path',
+    entryFile: 'entry_file',
+    sizeBytes: 'size_bytes',
+    fileCount: 'file_count',
+    currentVersion: 'current_version',
+    externalId: 'external_id',
+    source: 'source'
+  };
+  const sets = [];
+  const values = [];
+
+  for (const [key, column] of Object.entries(columns)) {
+    if (fields[key] !== undefined) {
+      sets.push(`${column} = ?`);
+      values.push(fields[key]);
+    }
+  }
+  if (!sets.length) return;
+
+  sets.push('updated_at = ?');
+  values.push(nowIso(), siteId);
+  getDb().prepare(`UPDATE sites SET ${sets.join(', ')} WHERE id = ?`).run(...values);
+}
+
+function getSiteByExternalId(externalId) {
+  if (!externalId) return null;
+  const row = getDb().prepare('SELECT id FROM sites WHERE external_id = ?').get(externalId);
+  return row ? getSite(row.id) : null;
 }
 
 function deleteSite(id) {
@@ -204,6 +263,8 @@ module.exports = {
   countUngroupedSites,
   getSite,
   moveSiteToFolder,
+  updateSiteContent,
+  getSiteByExternalId,
   deleteSite,
   incrementVisitCount,
   updateAccessDays,

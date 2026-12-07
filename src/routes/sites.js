@@ -1,6 +1,7 @@
 const express = require('express');
 const path = require('path');
 const { getSite, incrementVisitCount, logVisit } = require('../services/siteStore');
+const { getVersion } = require('../services/siteVersionStore');
 const { assertInside } = require('../services/fileUtils');
 const config = require('../config');
 
@@ -56,6 +57,55 @@ function isPageView(req) {
   return ext === '' || ext === '.html' || ext === '.htm';
 }
 
+function setSiteHeaders(response, filePath) {
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
+  response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  if (path.extname(filePath).toLowerCase() === '.svg') {
+    response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob: 'self'; font-src data:");
+  }
+}
+
+// 历史版本预览：/sites/:siteId/__versions__/:version/...（保留前缀避免与站点目录冲突）
+router.use('/:siteId/__versions__/:version', (req, res, next) => {
+  const { siteId, version } = req.params;
+  if (!siteIdPattern.test(siteId)) {
+    return res.status(404).send('站点不存在');
+  }
+
+  const site = getSite(siteId);
+  if (!site) {
+    return res.status(404).send('站点不存在');
+  }
+  if (isExpired(site)) {
+    return res.status(410).send(expiredPage(site));
+  }
+
+  const target = getVersion(siteId, Number(version));
+  if (!target) {
+    return res.status(404).send('版本不存在');
+  }
+  try {
+    assertInside(config.sitesDir, target.rootPath);
+  } catch (_error) {
+    return res.status(500).send('站点路径异常');
+  }
+
+  const entry = String(target.entryFile || 'index.html').replace(/\\/g, '/');
+  const safeEntry = entry && !entry.startsWith('/') && !entry.split('/').includes('..');
+  const atRoot = req.path === '/' || req.path === '';
+  if (safeEntry && atRoot && entry.includes('/')) {
+    const encoded = entry.split('/').map((segment) => encodeURIComponent(segment)).join('/');
+    return res.redirect(302, `/sites/${siteId}/__versions__/${version}/${encoded}`);
+  }
+
+  express.static(target.rootPath, {
+    index: safeEntry && !entry.includes('/') ? path.basename(entry) : 'index.html',
+    fallthrough: false,
+    setHeaders: setSiteHeaders
+  })(req, res, next);
+});
+
 router.use('/:siteId', (req, res, next) => {
   const { siteId } = req.params;
   if (!siteIdPattern.test(siteId)) {
@@ -94,14 +144,7 @@ router.use('/:siteId', (req, res, next) => {
   express.static(site.rootPath, {
     index: safeEntry && !entry.includes('/') ? path.basename(entry) : 'index.html',
     fallthrough: false,
-    setHeaders: (response, filePath) => {
-      response.setHeader('X-Content-Type-Options', 'nosniff');
-      response.setHeader('Referrer-Policy', 'no-referrer-when-downgrade');
-      response.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-      if (path.extname(filePath).toLowerCase() === '.svg') {
-        response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline' data:; img-src data: blob: 'self'; font-src data:");
-      }
-    }
+    setHeaders: setSiteHeaders
   })(req, res, next);
 });
 

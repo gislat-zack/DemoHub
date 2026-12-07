@@ -90,6 +90,7 @@ function renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, vi
         <div class="actions">
           ${previewBtn}
           ${dirBtn}
+          <a class="act" href="/admin/sites/${escapeHtml(site.id)}/versions">版本</a>
           <a class="act" href="javascript:void(0)" data-action-modal="move" data-modal-title="移动站点 — ${escapeHtml(site.originalName)}" data-action-url="/admin/sites/${escapeHtml(site.id)}/move" data-csrf="${escapeHtml(csrfToken)}" data-folder="${escapeHtml(selectedFolder || '')}" data-view="${escapeHtml(view || '')}" data-options="${escapeHtml(renderFolderOptions(folders, site.folderId || ''))}">移动</a>
           <form method="post" action="/admin/sites/${escapeHtml(site.id)}/delete" data-confirm="确认删除这个站点吗？">
             <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">

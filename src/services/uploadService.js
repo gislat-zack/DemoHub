@@ -4,7 +4,9 @@ const path = require('path');
 const crypto = require('crypto');
 const multer = require('multer');
 const config = require('../config');
+const { getDb } = require('../db');
 const { createSite } = require('./siteStore');
+const { createVersion } = require('./siteVersionStore');
 const { ensureDir, removeDir, getDirectoryStats, assertInside } = require('./fileUtils');
 const { extractZip, normalizeEntryName, chooseEntryFile, isHtmlPath } = require('./zipExtractor');
 const { extractMhtml } = require('./mhtmlExtractor');
@@ -159,17 +161,36 @@ async function processFolderUpload(files, siteDir, entryFile) {
 
 async function saveSite(siteDir, meta, options) {
   const directoryStats = await getDirectoryStats(siteDir);
-  createSite({
-    id: meta.siteId,
-    originalName: meta.originalName,
-    kind: meta.kind,
-    rootPath: siteDir,
-    entryFile: meta.entryFile,
-    folderId: options.folderId || null,
-    accessDays: options.accessDays != null ? Number(options.accessDays) : 365,
-    sizeBytes: directoryStats.sizeBytes,
-    fileCount: directoryStats.fileCount
+  const source = options.source || 'manual';
+
+  const run = getDb().transaction(() => {
+    createSite({
+      id: meta.siteId,
+      originalName: meta.originalName,
+      kind: meta.kind,
+      rootPath: siteDir,
+      entryFile: meta.entryFile,
+      folderId: options.folderId || null,
+      accessDays: options.accessDays != null ? Number(options.accessDays) : 365,
+      sizeBytes: directoryStats.sizeBytes,
+      fileCount: directoryStats.fileCount,
+      externalId: options.externalId || null,
+      source,
+      currentVersion: 1
+    });
+
+    createVersion({
+      siteId: meta.siteId,
+      version: 1,
+      rootPath: siteDir,
+      entryFile: meta.entryFile,
+      sizeBytes: directoryStats.sizeBytes,
+      fileCount: directoryStats.fileCount,
+      source,
+      tokenId: options.tokenId || null
+    });
   });
+  run();
 
   return {
     id: meta.siteId,
@@ -180,15 +201,15 @@ async function saveSite(siteDir, meta, options) {
   };
 }
 
-async function handleUploadedFile(file, options = {}) {
+// 只构建站点内容目录，不写数据库；供 API 更新已有站点时复用
+async function stageFileUpload(file, options = {}) {
   if (!file) {
     throw new Error('请选择要上传的文件');
   }
 
   const originalName = cleanDisplayName(file.originalname, '未命名文件');
   const kind = getKind(originalName);
-  const siteId = createSiteId();
-  const siteDir = path.join(config.sitesDir, siteId);
+  const siteDir = path.join(config.sitesDir, createSiteId());
 
   try {
     let entryFile = 'index.html';
@@ -204,7 +225,7 @@ async function handleUploadedFile(file, options = {}) {
       throw new Error('不支持的文件类型');
     }
 
-    return await saveSite(siteDir, { siteId, originalName, kind, entryFile }, options);
+    return { siteDir, originalName, kind, entryFile };
   } catch (error) {
     await removeDir(siteDir);
     throw error;
@@ -213,24 +234,28 @@ async function handleUploadedFile(file, options = {}) {
   }
 }
 
-async function handleFolderUpload(files, options = {}) {
+async function handleUploadedFile(file, options = {}) {
+  const staged = await stageFileUpload(file, options);
+  return saveSite(staged.siteDir, {
+    siteId: path.basename(staged.siteDir),
+    originalName: staged.originalName,
+    kind: staged.kind,
+    entryFile: staged.entryFile
+  }, options);
+}
+
+async function stageFolderUpload(files, options = {}) {
   const list = Array.isArray(files) ? files.filter(Boolean) : [];
   if (list.length === 0) {
     throw new Error('请选择要上传的文件夹');
   }
 
-  const siteId = createSiteId();
-  const siteDir = path.join(config.sitesDir, siteId);
+  const siteDir = path.join(config.sitesDir, createSiteId());
   const originalName = cleanDisplayName(options.folderName, '文件夹');
 
   try {
     const result = await processFolderUpload(list, siteDir, options.entryFile);
-    return await saveSite(siteDir, {
-      siteId,
-      originalName,
-      kind: 'folder',
-      entryFile: result.entryFile
-    }, options);
+    return { siteDir, originalName, kind: 'folder', entryFile: result.entryFile };
   } catch (error) {
     await removeDir(siteDir);
     throw error;
@@ -239,8 +264,20 @@ async function handleFolderUpload(files, options = {}) {
   }
 }
 
+async function handleFolderUpload(files, options = {}) {
+  const staged = await stageFolderUpload(files, options);
+  return saveSite(staged.siteDir, {
+    siteId: path.basename(staged.siteDir),
+    originalName: staged.originalName,
+    kind: 'folder',
+    entryFile: staged.entryFile
+  }, options);
+}
+
 module.exports = {
   upload,
+  stageFileUpload,
+  stageFolderUpload,
   handleUploadedFile,
   handleFolderUpload
 };
