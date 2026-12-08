@@ -21,7 +21,8 @@ const { createDownloadJob, getDownloadJob, publicJob } = require('../../services
 const { getDirectoryTree } = require('../../services/dirTree');
 const { listVersions, listAllVersionDirs } = require('../../services/siteVersionStore');
 const { rollbackSite } = require('../../services/publishService');
-const netlifyService = require('../../services/netlify');
+const publishers = require('../../services/publishers');
+const publishTargets = require('../../services/publishTargets');
 const { requireAuth, requireAdmin, requireCsrf } = require('../../middleware/auth');
 const { siteVersionsPage } = require('../../views/siteVersionsPage');
 const {
@@ -273,8 +274,8 @@ router.get('/admin/sites/:id/versions', requireAdmin, (req, res) => {
     dataSize: req.dataSize,
     diskStats: req.diskStats,
     baseUrl: getShareBaseUrl(req),
-    netlify: netlifyService.getMapping(site.id),
-    netlifyEnabled: netlifyService.hasToken()
+    publishers: publishers.listConfigured(),
+    targets: publishTargets.getTargetsForSite(site.id)
   }));
 });
 
@@ -287,31 +288,42 @@ router.post('/admin/sites/:id/rollback/:version', requireAdmin, requireCsrf, (re
   }
 });
 
-router.post('/admin/sites/:id/netlify/:version', requireAdmin, requireCsrf, (req, res) => {
+router.post('/admin/sites/:id/publish', requireAdmin, requireCsrf, (req, res) => {
   const siteId = req.params.id;
-  const back = (params) => {
+  const providerId = String(req.body.provider || '');
+  const version = Number(req.body.version);
+  const returnTo = String(req.body.returnTo || '');
+  const versionsUrl = (params) => {
     const search = new URLSearchParams(params);
     return `/admin/sites/${encodeURIComponent(siteId)}/versions?${search.toString()}`;
   };
-  if (!netlifyService.hasToken()) {
-    res.redirect(back({ error: '请先在系统设置中配置 Netlify Token' }));
-    return;
-  }
+  const listUrl = (params) => {
+    const search = new URLSearchParams({ view: 'sites', ...params });
+    if (req.body.returnFolder) search.set('folder', req.body.returnFolder);
+    return `/admin?${search.toString()}`;
+  };
+  const fail = (message) => {
+    res.redirect(returnTo === 'list' ? listUrl({ error: message }) : versionsUrl({ error: message }));
+  };
+
   try {
-    const job = netlifyService.startDeployJob({ siteId, version: Number(req.params.version) });
-    res.redirect(back({ netlifyJob: job.id }));
+    if (!Number.isInteger(version) || version <= 0) throw new Error('版本号无效');
+    const job = publishers.startDeployJob(providerId, { siteId, version });
+    res.redirect(returnTo === 'list'
+      ? listUrl({ publishJob: job.id, publishSite: siteId })
+      : versionsUrl({ publishJob: job.id }));
   } catch (error) {
-    res.redirect(back({ error: error.message || '发布失败' }));
+    fail(error.message || '发布失败');
   }
 });
 
-router.get('/admin/sites/:id/netlify/jobs/:jobId', requireAdmin, (req, res) => {
-  const job = netlifyService.getJob(req.params.jobId, req.params.id);
+router.get('/admin/sites/:id/publish/jobs/:jobId', requireAdmin, (req, res) => {
+  const job = publishers.getJob(req.params.jobId, req.params.id);
   if (!job) {
     res.status(404).json({ error: '任务不存在或已过期' });
     return;
   }
-  res.json({ id: job.id, status: job.status, message: job.message, url: job.url, error: job.error });
+  res.json(publishers.publicJob(job));
 });
 
 router.get('/admin/chart-data', requireAuth, (req, res) => {

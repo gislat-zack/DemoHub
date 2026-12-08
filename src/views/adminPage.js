@@ -51,7 +51,24 @@ function siteIconClass(kind) {
   return iconClass(kind);
 }
 
-function renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, view }) {
+function defaultProviderId(providers, targets) {
+  let best = null;
+  for (const provider of providers) {
+    const target = targets && targets[provider.id];
+    if (!target || !target.lastDeployedAt) continue;
+    const at = String(target.lastDeployedAt);
+    if (!best || at > best.at) best = { id: provider.id, at };
+  }
+  return best ? best.id : (providers[0] ? providers[0].id : '');
+}
+
+function providerOptions(providers, selectedId) {
+  return providers.map((provider) => (
+    `<option value="${escapeHtml(provider.id)}" ${provider.id === selectedId ? 'selected' : ''}>${escapeHtml(provider.label)}</option>`
+  )).join('');
+}
+
+function renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, view, publishMap, publishers }) {
   if (sites.length === 0) {
     return '<tr><td colspan="8" class="empty-cell">当前分组还没有上传站点。</td></tr>';
   }
@@ -66,6 +83,26 @@ function renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, vi
     const previewBtn = preview
       ? `<button type="button" class="act" data-preview-url="${escapeHtml(previewUrl)}" data-preview-type="${escapeHtml(preview)}" data-preview-name="${escapeHtml(site.originalName)}">预览</button>`
       : `<a class="act" href="${escapeHtml(url)}" target="_blank" rel="noreferrer">预览</a>`;
+
+    const targets = publishMap ? publishMap.get(site.id) : null;
+    const internalLink = `<a class="link-icon" href="${escapeHtml(url)}" data-copy-url="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(url)}">${iconSvg('internalLink', 18)}</a>`;
+    const providerIcons = (publishers || []).map((provider) => {
+      const target = targets && targets[provider.id];
+      if (target && target.url) {
+        return `<a class="link-icon is-${escapeHtml(provider.id)}" href="${escapeHtml(target.url)}" data-copy-url="${escapeHtml(target.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(`${provider.label} · ${target.url}`)}">${iconSvg(provider.icon, 18)}</a>`;
+      }
+      return `<span class="link-icon is-${escapeHtml(provider.id)} is-disabled" title="尚未发布到 ${escapeHtml(provider.label)}">${iconSvg(provider.icon, 18)}</span>`;
+    }).join('');
+    const publishBtn = publishers && publishers.length
+      ? `<form class="publish-form" method="post" action="/admin/sites/${escapeHtml(site.id)}/publish">
+      <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+      <input type="hidden" name="version" value="${escapeHtml(String(site.currentVersion || 1))}">
+      <input type="hidden" name="returnTo" value="list">
+      <input type="hidden" name="returnFolder" value="${escapeHtml(selectedFolder || '')}">
+      <select name="provider" title="选择发布渠道">${providerOptions(publishers, defaultProviderId(publishers, targets))}</select>
+      <button class="act" type="submit" title="发布当前版本">发布</button>
+    </form>`
+      : '';
     return `<tr class="site-row" data-name="${escapeHtml(site.originalName)}" data-url="${escapeHtml(url)}">
       <td>
         <div class="file-cell">
@@ -84,13 +121,14 @@ function renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, vi
         <a class="act access-days-btn" href="javascript:void(0)" data-site-id="${escapeHtml(site.id)}" data-site-name="${escapeHtml(site.originalName)}" data-access-days="${escapeHtml(String(site.accessDays || 0))}" data-csrf="${escapeHtml(csrfToken)}" data-folder="${escapeHtml(selectedFolder || '')}" data-view="${escapeHtml(view || '')}">${site.accessDays > 0 ? escapeHtml(site.accessDays) + ' 天' : '永久'}</a>
       </td>
       <td>
-        <a class="link-box" href="${escapeHtml(url)}" target="_blank" title="${escapeHtml(url)}">${escapeHtml(url.replace(/^https?:\/\//, ''))}${iconSvg('link', 13)}</a>
+        <div class="link-icons">${internalLink}${providerIcons}</div>
       </td>
       <td>
         <div class="actions">
           ${previewBtn}
           ${dirBtn}
           <a class="act" href="/admin/sites/${escapeHtml(site.id)}/versions">版本</a>
+          ${publishBtn}
           <a class="act" href="javascript:void(0)" data-action-modal="move" data-modal-title="移动站点 — ${escapeHtml(site.originalName)}" data-action-url="/admin/sites/${escapeHtml(site.id)}/move" data-csrf="${escapeHtml(csrfToken)}" data-folder="${escapeHtml(selectedFolder || '')}" data-view="${escapeHtml(view || '')}" data-options="${escapeHtml(renderFolderOptions(folders, site.folderId || ''))}">移动</a>
           <form method="post" action="/admin/sites/${escapeHtml(site.id)}/delete" data-confirm="确认删除这个站点吗？">
             <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
@@ -115,10 +153,9 @@ function renderStats({ totalCount, folders, sites }) {
   </div>`;
 }
 
-function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount, query, baseUrl, currentUser, csrfToken, activeNav, settings, dataSize, diskStats }) {
+function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount, query, baseUrl, currentUser, csrfToken, activeNav, settings, dataSize, diskStats, publishMap, publishers = [] }) {
   const nav = activeNav || 'sites';
   const pageTitle = nav === 'files' ? '文件管理' : '网站管理';
-  const pageDesc = nav === 'files' ? '浏览并整理已上传的静态站点' : `管理托管站点与静态文件，共 ${totalCount} 个站点在线`;
 
   return layout({
     title: pageTitle,
@@ -128,55 +165,52 @@ function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount,
     settings,
     dataSize,
     diskStats,
+    mainClass: 'main-content--flush',
     content: `
-      <div class="page-head">
-        <div>
-          <div class="page-title">${escapeHtml(pageTitle)}</div>
-          <div class="page-desc">${escapeHtml(pageDesc)}</div>
-        </div>
-        <div class="head-actions">
-          <form class="nav-search-wrap" role="search" id="siteSearchForm" action="#" onsubmit="return false;">
-            <label class="sr-only" for="siteSearch">搜索站点</label>
-            <span class="nav-search-icon">${iconSvg('site', 15)}</span>
-            <input type="search" class="nav-search" id="siteSearch" placeholder="搜索，回车直达" autocomplete="off" autocorrect="off" spellcheck="false">
-            <kbd class="nav-search-kbd">↵</kbd>
-          </form>
-          <div class="nav-toolbar-meta" id="siteResultMeta"></div>
-          <button type="button" class="btn btn-primary" data-open-upload>${iconSvg('upload', 15)}上传文件</button>
-        </div>
-      </div>
+      <div class="sites-page">
+        ${renderAlert(query, baseUrl)}
+        ${query.publishJob && query.publishSite ? '<div class="netlify-status" id="publishStatus">正在发布…</div>' : ''}
+        ${renderStats({ totalCount, folders, sites })}
 
-      ${renderAlert(query, baseUrl)}
-      ${renderStats({ totalCount, folders, sites })}
-
-      <div class="panel">
-        <div class="panel-bar">
-          ${renderFolderTabs({ folders, selectedFolder, totalCount, ungroupedCount, view: nav })}
-          <div class="panel-meta">共 ${escapeHtml(sites.length)} 条记录</div>
-        </div>
-        <div class="table-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:28%">名称</th>
-                <th>分组</th>
-                <th style="text-align:right">文件数</th>
-                <th style="text-align:right">大小</th>
-                <th style="text-align:right">访问</th>
-                <th>有效期</th>
-                <th>访问链接</th>
-                <th style="text-align:right">操作</th>
-              </tr>
-            </thead>
-            <tbody>${renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, view: nav })}</tbody>
-          </table>
-        </div>
-        <div class="panel-foot">
-          <span>第 1 / 1 页 · 共 ${escapeHtml(sites.length)} 条记录</span>
-          <div class="pager">
-            <button class="page-btn" type="button">‹</button>
-            <button class="page-btn current" type="button">1</button>
-            <button class="page-btn" type="button">›</button>
+        <div class="panel">
+          <div class="panel-bar">
+            ${renderFolderTabs({ folders, selectedFolder, totalCount, ungroupedCount, view: nav })}
+            <div class="panel-actions">
+              <form class="nav-search-wrap panel-search" role="search" id="siteSearchForm" action="#" onsubmit="return false;">
+                <label class="sr-only" for="siteSearch">搜索站点</label>
+                <span class="nav-search-icon">${iconSvg('site', 15)}</span>
+                <input type="search" class="nav-search" id="siteSearch" placeholder="搜索，回车直达" autocomplete="off" autocorrect="off" spellcheck="false">
+                <kbd class="nav-search-kbd">↵</kbd>
+              </form>
+              <div class="nav-toolbar-meta" id="siteResultMeta"></div>
+              <div class="panel-meta">共 ${escapeHtml(sites.length)} 条记录</div>
+              <button type="button" class="btn btn-primary" data-open-upload>${iconSvg('upload', 15)}上传文件</button>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:28%">名称</th>
+                  <th>分组</th>
+                  <th style="text-align:right">文件数</th>
+                  <th style="text-align:right">大小</th>
+                  <th style="text-align:right">访问</th>
+                  <th>有效期</th>
+                  <th>访问链接</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody>${renderSiteRows({ sites, folders, baseUrl, csrfToken, selectedFolder, view: nav, publishMap, publishers })}</tbody>
+            </table>
+          </div>
+          <div class="panel-foot">
+            <span>第 1 / 1 页 · 共 ${escapeHtml(sites.length)} 条记录</span>
+            <div class="pager">
+              <button class="page-btn" type="button">‹</button>
+              <button class="page-btn current" type="button">1</button>
+              <button class="page-btn" type="button">›</button>
+            </div>
           </div>
         </div>
       </div>
@@ -380,6 +414,44 @@ function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount,
             apply('');
           }
         });
+      })();
+      (function () {
+        var jobId = ${JSON.stringify(query.publishJob || '')};
+        var siteId = ${JSON.stringify(query.publishSite || '')};
+        var statusEl = document.getElementById('publishStatus');
+        if (!jobId || !siteId || !statusEl) return;
+        var doneLabel = '已发布';
+        var timer = setInterval(function () {
+          fetch('/admin/sites/' + encodeURIComponent(siteId) + '/publish/jobs/' + encodeURIComponent(jobId))
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+              if (data.error) {
+                clearInterval(timer);
+                statusEl.classList.add('is-error');
+                statusEl.textContent = data.error;
+                return;
+              }
+              statusEl.textContent = data.message || '处理中…';
+              if (data.status === 'ready') {
+                clearInterval(timer);
+                statusEl.classList.remove('is-error');
+                doneLabel = '已发布到 ' + (data.providerLabel || '外部渠道') + '：';
+                statusEl.textContent = doneLabel;
+                if (data.url) {
+                  var link = document.createElement('a');
+                  link.href = data.url;
+                  link.target = '_blank';
+                  link.rel = 'noopener noreferrer';
+                  link.textContent = data.url;
+                  statusEl.appendChild(link);
+                }
+              } else if (data.status === 'error') {
+                clearInterval(timer);
+                statusEl.classList.add('is-error');
+              }
+            })
+            .catch(function () {});
+        }, 2500);
       })();
       </script>
       ${renderUploadModal({

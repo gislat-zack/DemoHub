@@ -1,4 +1,4 @@
-const { layout, escapeHtml, formatBytes, renderToast } = require('./layout');
+const { layout, escapeHtml, formatBytes, renderToast, iconSvg } = require('./layout');
 const { typeLabel } = require('../services/fileTypes');
 
 function formatDate(value) {
@@ -6,14 +6,34 @@ function formatDate(value) {
   return new Date(value).toLocaleString('zh-CN', { hour12: false });
 }
 
-function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfToken, settings, dataSize, diskStats, baseUrl, netlify = null, netlifyEnabled = false }) {
+function defaultProviderId(publishers, targets) {
+  let best = null;
+  for (const provider of publishers) {
+    const target = targets && targets[provider.id];
+    if (!target || !target.lastDeployedAt) continue;
+    const at = String(target.lastDeployedAt);
+    if (!best || at > best.at) best = { id: provider.id, at };
+  }
+  return best ? best.id : (publishers[0] ? publishers[0].id : '');
+}
+
+function providerOptions(publishers, selectedId) {
+  return publishers.map((provider) => (
+    `<option value="${escapeHtml(provider.id)}" ${provider.id === selectedId ? 'selected' : ''}>${escapeHtml(provider.label)}</option>`
+  )).join('');
+}
+
+function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfToken, settings, dataSize, diskStats, baseUrl, publishers = [], targets = {} }) {
+  const defaultProvider = defaultProviderId(publishers, targets);
   const rows = versions.map((item) => {
     const isCurrent = Number(item.version) === Number(site.currentVersion);
     const previewUrl = `${baseUrl}/sites/${site.id}/__versions__/${item.version}/`;
-    const netlifyAction = netlifyEnabled
-      ? `<form method="post" action="/admin/sites/${escapeHtml(site.id)}/netlify/${escapeHtml(item.version)}" data-confirm="确认将 v${escapeHtml(item.version)} 发布到 Netlify 吗？">
+    const publishAction = publishers.length
+      ? `<form class="publish-form" method="post" action="/admin/sites/${escapeHtml(site.id)}/publish" data-confirm="确认将 v${escapeHtml(item.version)} 发布到所选渠道吗？">
           <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
-          <button class="act" type="submit">发布到 Netlify</button>
+          <input type="hidden" name="version" value="${escapeHtml(item.version)}">
+          <select name="provider" title="选择发布渠道">${providerOptions(publishers, defaultProvider)}</select>
+          <button class="act" type="submit">发布</button>
         </form>`
       : '';
     return `<tr>
@@ -33,19 +53,35 @@ function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfTo
             <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
             <button class="act" type="submit">回滚</button>
           </form>`}
-          ${netlifyAction}
+          ${publishAction}
         </div>
       </td>
     </tr>`;
   }).join('');
 
-  const netlifyUrl = netlify && netlify.url ? netlify.url : '';
-  const netlifyInfo = netlify && netlify.netlifyName
-    ? `已关联 Netlify 站点 ${escapeHtml(netlify.netlifyName)}${netlify.lastState ? ` · 状态 ${escapeHtml(netlify.lastState)}` : ''}`
-    : '尚未发布到 Netlify';
-  const netlifyButton = netlifyUrl
-    ? `<a class="btn" href="${escapeHtml(netlifyUrl)}" target="_blank" rel="noopener noreferrer">访问 Netlify</a>`
-    : (netlifyEnabled ? '' : '<a class="btn" href="/admin/settings?tab=netlify">配置 Netlify</a>');
+  const targetList = publishers.map((provider) => {
+    const target = targets[provider.id];
+    if (target && target.url) {
+      return `<a class="publish-target" href="${escapeHtml(target.url)}" data-copy-url="${escapeHtml(target.url)}" target="_blank" rel="noopener noreferrer" title="${escapeHtml(`${provider.label} · ${target.url}`)}">
+        <span class="publish-target-icon is-${escapeHtml(provider.id)}">${iconSvg(provider.icon, 18)}</span>
+        <span class="publish-target-text">
+          <span class="publish-target-name">${escapeHtml(provider.label)}</span>
+          <span class="publish-target-url">${escapeHtml(target.url)}</span>
+        </span>
+      </a>`;
+    }
+    return `<span class="publish-target is-empty" title="尚未发布到 ${escapeHtml(provider.label)}">
+      <span class="publish-target-icon is-${escapeHtml(provider.id)}">${iconSvg(provider.icon, 18)}</span>
+      <span class="publish-target-text">
+        <span class="publish-target-name">${escapeHtml(provider.label)}</span>
+        <span class="publish-target-url">尚未发布</span>
+      </span>
+    </span>`;
+  }).join('');
+
+  const publishCard = publishers.length
+    ? `<div class="publish-targets">${targetList}</div>`
+    : '<div class="storage-hint" style="margin-top:0">尚未配置发布渠道，请先在系统设置中填写 Token。</div>';
 
   return layout({
     title: '版本管理',
@@ -72,12 +108,13 @@ function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfTo
       <div class="settings-card">
         <div class="netlify-head">
           <div>
-            <div class="settings-title" style="margin-bottom:4px">Netlify 发布</div>
-            <div class="storage-hint" style="margin-top:0">${netlifyInfo}</div>
+            <div class="settings-title" style="margin-bottom:4px">外部发布</div>
+            <div class="storage-hint" style="margin-top:0">选择渠道后可将任意版本发布到公网。</div>
           </div>
-          ${netlifyButton}
+          <a class="btn" href="/admin/settings?tab=publish">${publishers.length ? '发布设置' : '配置发布渠道'}</a>
         </div>
-        <div id="netlifyStatus" class="netlify-status" hidden></div>
+        ${publishCard}
+        <div id="publishStatus" class="netlify-status" hidden></div>
       </div>
 
       <div class="settings-card">
@@ -98,14 +135,14 @@ function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfTo
 
       <script>
       (function () {
-        var jobId = ${JSON.stringify(query.netlifyJob || '')};
+        var jobId = ${JSON.stringify(query.publishJob || '')};
         var siteId = ${JSON.stringify(site.id)};
-        var statusEl = document.getElementById('netlifyStatus');
+        var statusEl = document.getElementById('publishStatus');
         if (!jobId || !statusEl) return;
         statusEl.hidden = false;
-        statusEl.textContent = '正在发布到 Netlify…';
+        statusEl.textContent = '正在发布…';
         var timer = setInterval(function () {
-          fetch('/admin/sites/' + encodeURIComponent(siteId) + '/netlify/jobs/' + encodeURIComponent(jobId))
+          fetch('/admin/sites/' + encodeURIComponent(siteId) + '/publish/jobs/' + encodeURIComponent(jobId))
             .then(function (response) { return response.json(); })
             .then(function (data) {
               if (data.error) {
@@ -118,7 +155,7 @@ function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfTo
               if (data.status === 'ready') {
                 clearInterval(timer);
                 statusEl.classList.remove('is-error');
-                statusEl.textContent = '已发布到 Netlify：';
+                statusEl.textContent = '已发布到 ' + (data.providerLabel || '外部渠道') + '：';
                 if (data.url) {
                   var link = document.createElement('a');
                   link.href = data.url;

@@ -474,6 +474,38 @@ function runMigrations() {
       );
     `);
   });
+
+  applyMigration(19, () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS publish_targets (
+        site_id TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        remote_id TEXT NOT NULL DEFAULT '',
+        remote_name TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        admin_url TEXT NOT NULL DEFAULT '',
+        last_deploy_id TEXT NOT NULL DEFAULT '',
+        last_state TEXT NOT NULL DEFAULT '',
+        last_deployed_at TEXT,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (site_id, provider),
+        FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_publish_targets_site ON publish_targets(site_id);
+
+      INSERT OR IGNORE INTO publish_targets (
+        site_id, provider, remote_id, remote_name, url, admin_url,
+        last_deploy_id, last_state, last_deployed_at, updated_at
+      )
+      SELECT
+        site_id, 'netlify', netlify_site_id, netlify_name, url, admin_url,
+        last_deploy_id, last_state, last_deployed_at, updated_at
+      FROM netlify_sites;
+
+      DROP TABLE IF EXISTS netlify_sites;
+    `);
+  });
 }
 
 async function initDb() {

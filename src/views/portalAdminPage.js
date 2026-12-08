@@ -1,4 +1,4 @@
-const { layout, escapeHtml, renderToast } = require('./layout');
+const { layout, escapeHtml, renderToast, iconSvg } = require('./layout');
 
 const LUCIDE_CDN = 'https://cdn.jsdelivr.net/npm/lucide@0.468/dist/umd/lucide.min.js';
 
@@ -118,8 +118,11 @@ function renderSidebar({ portals, selectedPortal, query }) {
       <span class="ppa-side-name">${escapeHtml(portal.name)}</span>
     </a>`;
   }).join('');
-  return `<a class="ppa-side-link ppa-side-create${creating ? ' active' : ''}" href="/admin/portals?create=1">＋ 新建门户</a>
-    ${portals.length ? '<div class="ppa-menu-sep">门户</div>' : ''}${portalNodes}`;
+  return `<div class="ppa-side-head">
+      <span class="ppa-side-title">门户</span>
+      <a class="ppa-side-add${creating ? ' active' : ''}" href="/admin/portals?create=1" title="新建门户" aria-label="新建门户">${iconSvg('plus', 18)}</a>
+    </div>
+    ${portalNodes}`;
 }
 
 const PORTAL_ACCENTS = [
@@ -406,36 +409,36 @@ function portalAdminPage({ portals, sites, selectedPortal, pages = [], query, cu
   return layout({
     title: '门户管理',
     currentUser, csrfToken, activeNav: 'portals', settings, dataSize, diskStats,
-    content: `<div class="page-head"><div>
-      <div class="page-title">门户管理</div>
-      <div class="page-desc">左侧选择门户，右侧维护菜单；门户和菜单的配置在弹窗里完成</div>
-    </div></div>${toast}
+    mainClass: 'main-content--flush',
+    content: `${toast}
     <div class="settings-shell ppa-shell">
       <aside class="settings-menu ppa-side">${renderSidebar({ portals, selectedPortal, query })}</aside>
       <div class="settings-main">${main}</div>
     </div>
     ${modal}
     <style>
-      .ppa-shell{grid-template-columns:220px minmax(0,1fr)}
-      .ppa-side{gap:2px;max-height:calc(100vh - 140px);overflow:auto}
+      .ppa-shell{grid-template-columns:220px minmax(0,1fr);align-items:stretch;min-height:calc(100vh - 32px)}
+      .ppa-side{gap:2px;max-height:calc(100vh - 32px);overflow:auto}
+      .ppa-shell .settings-main{display:flex;flex-direction:column;min-height:0}
       .ppa-side-link{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border-radius:8px;color:var(--text-1);text-decoration:none;font-size:14px}
       .ppa-side-mark{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;color:currentColor;flex:none}
       .ppa-side-mark svg{width:16px;height:16px}
       .ppa-side-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ppa-side-link:hover{background:var(--surface-2,rgba(0,0,0,.04))}
       .ppa-side-link.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
-      .ppa-side-create{background:var(--primary);color:#fff;font-weight:600;justify-content:center;box-shadow:0 4px 14px rgba(var(--primary-rgb,22,119,255),.35)}
-      .ppa-side-create:hover{background:var(--primary-dark,rgb(20,105,225));color:#fff}
-      .ppa-side-create.active{background:var(--primary);color:#fff;box-shadow:0 2px 8px rgba(var(--primary-rgb,22,119,255),.25)}
-      .ppa-menu-sep{padding:10px 10px 4px;font-size:11px;color:var(--text-3)}
-      .ppa-menu{min-width:0}
-      .ppa-menu-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px;position:relative;z-index:2}
+      .ppa-side-head{display:flex;align-items:center;justify-content:space-between;padding:2px 0 8px 8px}
+      .ppa-side-title{font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--text-3)}
+      .ppa-side-add{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:var(--radius-sm);color:var(--text-3);transition:all .12s}
+      .ppa-side-add:hover{background:var(--surface-hover);color:var(--text-1)}
+      .ppa-side-add.active{background:var(--primary-soft);color:var(--primary)}
+      .ppa-menu{min-width:0;flex:1;display:flex;flex-direction:column;min-height:0;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+      .ppa-menu-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;border-bottom:1px solid var(--border);flex:none}
       .ppa-menu-titlewrap{min-width:0}
       .ppa-menu-title{font-size:16px;font-weight:650;color:var(--text-1)}
       .ppa-menu-sub{margin-top:2px;font-size:12px;color:var(--text-3)}
       .ppa-menu-actions{display:flex;align-items:center;gap:8px;flex:none;position:relative;z-index:2}
       .ppa-menu-actions .btn{height:32px;padding:0 12px;font-size:13px;text-decoration:none}
-      .ppa-tree-wrap{border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:auto}
+      .ppa-tree-wrap{flex:1;min-height:0;overflow:auto}
       .ppa-table{width:100%;border-collapse:collapse;font-size:13px;color:var(--text-1)}
       .ppa-table th{height:40px;padding:0 12px;text-align:left;font-weight:600;color:var(--text-2);background:var(--surface-2,rgba(0,0,0,.03));border-bottom:1px solid var(--border);white-space:nowrap}
       .ppa-table td{height:44px;padding:0 12px;border-bottom:1px solid var(--border);vertical-align:middle}

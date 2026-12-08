@@ -10,6 +10,8 @@ const {
 } = require('../../services/siteStore');
 const { listFoldersWithCounts } = require('../../services/folderStore');
 const settingsStore = require('../../services/settingsStore');
+const publishers = require('../../services/publishers');
+const publishTargets = require('../../services/publishTargets');
 const { requireAuth, requireCsrf } = require('../../middleware/auth');
 const { adminPage } = require('../../views/adminPage');
 const { dashboardPage } = require('../../views/dashboardPage');
@@ -148,7 +150,9 @@ router.get('/admin', (req, res) => {
         activeNav: 'sites',
         settings: req.appSettings,
         dataSize: req.dataSize,
-        diskStats: req.diskStats
+        diskStats: req.diskStats,
+        publishMap: publishTargets.listTargets(),
+        publishers: publishers.listConfigured()
       }));
       return;
     }

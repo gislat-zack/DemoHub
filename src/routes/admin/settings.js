@@ -11,7 +11,7 @@ const { settingsPage } = require('../../views/settingsPage');
 const { listGroups: listNavGroups } = require('../../services/navStore');
 const { listTokens, createToken, revokeToken, deleteToken } = require('../../services/apiTokenStore');
 const { encryptToken } = require('../../services/tokenCipher');
-const netlifyService = require('../../services/netlify');
+const publishers = require('../../services/publishers');
 const updater = require('../../services/updater');
 const { normalizeShareBase, adminRedirect } = require('./lib');
 
@@ -45,8 +45,14 @@ router.get('/admin/settings', requireAdmin, (req, res) => {
     const settings = settingsStore.getAll();
     const netlifyHasToken = Boolean(settings.netlify_token);
     const updateHasToken = Boolean(settings.update_token);
+    const vercelHasToken = Boolean(settings.vercel_token);
+    const cloudflareHasToken = Boolean(settings.cloudflare_api_token);
+    const githubHasToken = Boolean(settings.github_token);
     // 敏感 Token 只判断是否存在，不传入视图
     delete settings.netlify_token;
+    delete settings.vercel_token;
+    delete settings.cloudflare_api_token;
+    delete settings.github_token;
     delete settings.update_token;
 
     res.send(settingsPage({
@@ -60,7 +66,12 @@ router.get('/admin/settings', requireAdmin, (req, res) => {
       navGroups: listNavGroups(),
       apiTokens: listTokens(),
       skillDownloadUrl: buildSkillDownloadUrl(req),
-      netlify: { hasToken: netlifyHasToken },
+      publish: {
+        netlify: { hasToken: netlifyHasToken },
+        vercel: { hasToken: vercelHasToken },
+        cloudflare: { hasToken: cloudflareHasToken },
+        github: { hasToken: githubHasToken }
+      },
       update: { ...updater.getPublicSettings(), hasToken: updateHasToken }
     }));
   } catch (error) {
@@ -124,9 +135,11 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
     }
 
     try {
-      const section = ['basic', 'logo', 'login', 'theme', 'register', 'share', 'netlify', 'update'].includes(req.body.section) ? req.body.section : 'basic';
+      const section = ['basic', 'logo', 'login', 'theme', 'register', 'share', 'netlify', 'vercel', 'cloudflare', 'github', 'update'].includes(req.body.section) ? req.body.section : 'basic';
+      const publishSections = ['netlify', 'vercel', 'cloudflare', 'github'];
       const back = (extra = {}) => {
-        const params = new URLSearchParams({ tab: section, ...extra });
+        const tab = publishSections.includes(section) ? 'publish' : section;
+        const params = new URLSearchParams({ tab, ...extra });
         return `/admin/settings?${params.toString()}`;
       };
       const updates = {};
@@ -179,6 +192,32 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
         }
         const netlifyToken = (req.body.netlifyToken || '').trim();
         if (netlifyToken) updates.netlify_token = encryptToken(netlifyToken);
+      } else if (section === 'vercel') {
+        if (req.body.vercelTokenClear === '1') {
+          updates.vercel_token = '';
+        }
+        const vercelToken = (req.body.vercelToken || '').trim();
+        if (vercelToken) updates.vercel_token = encryptToken(vercelToken);
+      } else if (section === 'cloudflare') {
+        updates.cloudflare_account_id = (req.body.cloudflareAccountId || '').trim().slice(0, 64);
+        updates.cloudflare_project_prefix = (req.body.cloudflareProjectPrefix || 'demohub').trim().slice(0, 40) || 'demohub';
+        if (req.body.cloudflareTokenClear === '1') {
+          updates.cloudflare_api_token = '';
+        }
+        const cloudflareToken = (req.body.cloudflareApiToken || '').trim();
+        if (cloudflareToken) updates.cloudflare_api_token = encryptToken(cloudflareToken);
+      } else if (section === 'github') {
+        const owner = (req.body.githubOwner || '').trim();
+        if (owner && !/^[A-Za-z0-9-]+$/.test(owner)) {
+          throw new Error('GitHub 用户名/组织名格式不正确');
+        }
+        updates.github_owner = owner.slice(0, 100);
+        updates.github_repo_prefix = (req.body.githubRepoPrefix || 'demohub').trim().slice(0, 40) || 'demohub';
+        if (req.body.githubTokenClear === '1') {
+          updates.github_token = '';
+        }
+        const githubToken = (req.body.githubToken || '').trim();
+        if (githubToken) updates.github_token = encryptToken(githubToken);
       } else if (section === 'update') {
         const repo = (req.body.updateRepo || '').trim();
         if (repo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
@@ -205,12 +244,15 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
   });
 });
 
-router.post('/admin/settings/netlify/test', requireAdmin, requireCsrf, async (req, res) => {
+router.post('/admin/settings/publish/:provider/test', requireAdmin, requireCsrf, async (req, res) => {
+  const providerId = String(req.params.provider || '');
+  const provider = publishers.getProvider(providerId);
   try {
-    await netlifyService.testConnection();
-    res.redirect('/admin/settings?tab=netlify&tested=1');
+    if (!provider) throw new Error('不支持的发布渠道');
+    await publishers.testConnection(providerId);
+    res.redirect(`/admin/settings?tab=publish&tested=${encodeURIComponent(providerId)}`);
   } catch (error) {
-    res.redirect(`/admin/settings?tab=netlify&error=${encodeURIComponent(error.message || '连接失败')}`);
+    res.redirect(`/admin/settings?tab=publish&error=${encodeURIComponent(error.message || '连接失败')}`);
   }
 });
 

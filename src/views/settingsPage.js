@@ -1,6 +1,6 @@
 const { layout, escapeHtml, renderToast } = require('./layout');
 
-function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [], apiTokens = [], skillDownloadUrl = '', netlify = {}, update = {} }) {
+function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [], apiTokens = [], skillDownloadUrl = '', publish = {}, update = {} }) {
   const siteName = settings.site_name || 'DemoHub';
   const siteSubtitle = settings.site_subtitle == null ? '系统演示环境' : String(settings.site_subtitle);
   const logoUrl = settings.logo_url || '';
@@ -16,13 +16,24 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
     { id: 'register', label: '用户注册' },
     { id: 'share', label: '分享地址' },
     { id: 'api', label: 'API 访问' },
-    { id: 'netlify', label: '外部发布' },
+    { id: 'publish', label: '发布渠道' },
     { id: 'update', label: '系统更新' },
     { id: 'storage', label: '存储位置' },
     { id: 'nav', label: '导航分组' }
   ];
   const activeTab = tabs.some((item) => item.id === query.tab) ? query.tab : 'basic';
-  const netlifyHasToken = Boolean(netlify.hasToken);
+  const publishHasToken = {
+    netlify: Boolean(publish.netlify && publish.netlify.hasToken),
+    vercel: Boolean(publish.vercel && publish.vercel.hasToken),
+    cloudflare: Boolean(publish.cloudflare && publish.cloudflare.hasToken),
+    github: Boolean(publish.github && publish.github.hasToken)
+  };
+  const publishLabels = {
+    netlify: 'Netlify',
+    vercel: 'Vercel',
+    cloudflare: 'Cloudflare Pages',
+    github: 'GitHub Pages'
+  };
   const updateHasToken = Boolean(update.hasToken);
   const updateState = update.state || {};
 
@@ -85,7 +96,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
       ${query.revoked ? renderToast('密钥已吊销。') : ''}
       ${query.deleted ? renderToast('密钥已删除。') : ''}
       ${query.created ? renderToast('密钥已创建。') : ''}
-      ${query.tested ? renderToast('Netlify 连接正常。') : ''}
+      ${query.tested ? renderToast(`${publishLabels[query.tested] || '发布渠道'} 连接正常。`) : ''}
       ${query.checked ? renderToast('已检查更新，当前已是最新版本。') : ''}
       ${query.updateAvailable ? renderToast('发现新版本，可在「系统更新」中应用。') : ''}
       ${query.error ? renderToast(query.error, 'error') : ''}
@@ -286,15 +297,15 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
             </div>
           </section>
 
-          <section class="settings-panel${activeTab === 'netlify' ? ' active' : ''}" data-settings-panel="netlify">
+          <section class="settings-panel${activeTab === 'publish' ? ' active' : ''}" data-settings-panel="publish">
             <div class="settings-card">
-              <div class="settings-title">外部发布 · Netlify</div>
+              <div class="settings-title">发布渠道 · Netlify</div>
               <form class="settings-form" method="post" action="/admin/settings" enctype="multipart/form-data">
                 <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
                 <input type="hidden" name="section" value="netlify">
                 <label class="settings-label">
                   <span>Personal Access Token</span>
-                  <input name="netlifyToken" type="password" autocomplete="new-password" placeholder="${netlifyHasToken ? '已配置，留空则不修改' : '粘贴 Netlify Personal Access Token'}">
+                  <input name="netlifyToken" type="password" autocomplete="new-password" placeholder="${publishHasToken.netlify ? '已配置，留空则不修改' : '粘贴 Netlify Personal Access Token'}">
                   <div class="storage-hint">在 Netlify 用户设置 → Applications → Personal access tokens 生成。Token 加密存储，不会明文显示。</div>
                 </label>
                 <label class="settings-label">
@@ -302,15 +313,104 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   <input name="netlifySitePrefix" value="${escapeHtml(settings.netlify_site_prefix || 'demohub')}" maxlength="40" placeholder="demohub">
                   <div class="storage-hint">新站点按「前缀-站点ID前8位」命名，例如 demohub-1a2b3c4d。</div>
                 </label>
-                ${netlifyHasToken ? '<label class="check-line"><input type="checkbox" name="netlifyTokenClear" value="1">清除已保存的 Token</label>' : ''}
+                ${publishHasToken.netlify ? '<label class="check-line"><input type="checkbox" name="netlifyTokenClear" value="1">清除已保存的 Token</label>' : ''}
                 <div class="settings-actions">
                   <button type="submit">保存</button>
                 </div>
               </form>
               <div class="settings-divider"></div>
-              <div class="settings-title">连接测试</div>
-              <div class="storage-hint">保存 Token 后点击测试，确认当前 Token 可以访问 Netlify。</div>
-              <form method="post" action="/admin/settings/netlify/test">
+              <form method="post" action="/admin/settings/publish/netlify/test">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <div class="settings-actions">
+                  <button type="submit" class="btn">测试连接</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-title">发布渠道 · Vercel</div>
+              <form class="settings-form" method="post" action="/admin/settings" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input type="hidden" name="section" value="vercel">
+                <label class="settings-label">
+                  <span>Access Token</span>
+                  <input name="vercelToken" type="password" autocomplete="new-password" placeholder="${publishHasToken.vercel ? '已配置，留空则不修改' : '粘贴 Vercel Access Token'}">
+                  <div class="storage-hint">在 Vercel 账号设置 → Tokens 生成。发布时自动创建 demohub-站点ID前8位 项目。Token 加密存储。</div>
+                </label>
+                ${publishHasToken.vercel ? '<label class="check-line"><input type="checkbox" name="vercelTokenClear" value="1">清除已保存的 Token</label>' : ''}
+                <div class="settings-actions">
+                  <button type="submit">保存</button>
+                </div>
+              </form>
+              <div class="settings-divider"></div>
+              <form method="post" action="/admin/settings/publish/vercel/test">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <div class="settings-actions">
+                  <button type="submit" class="btn">测试连接</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-title">发布渠道 · Cloudflare Pages</div>
+              <form class="settings-form" method="post" action="/admin/settings" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input type="hidden" name="section" value="cloudflare">
+                <label class="settings-label">
+                  <span>Account ID</span>
+                  <input name="cloudflareAccountId" value="${escapeHtml(settings.cloudflare_account_id || '')}" maxlength="64" placeholder="Cloudflare 账户 ID">
+                  <div class="storage-hint">在 Cloudflare 控制台右侧栏或账户设置中获取。</div>
+                </label>
+                <label class="settings-label">
+                  <span>API Token</span>
+                  <input name="cloudflareApiToken" type="password" autocomplete="new-password" placeholder="${publishHasToken.cloudflare ? '已配置，留空则不修改' : '粘贴 Cloudflare API Token'}">
+                  <div class="storage-hint">创建 Token 时需包含 Account → Cloudflare Pages → Edit 权限。Token 加密存储。</div>
+                </label>
+                <label class="settings-label">
+                  <span>项目名称前缀</span>
+                  <input name="cloudflareProjectPrefix" value="${escapeHtml(settings.cloudflare_project_prefix || 'demohub')}" maxlength="40" placeholder="demohub">
+                  <div class="storage-hint">项目按「前缀-站点ID前8位」命名，访问地址为 https://项目名.pages.dev。</div>
+                </label>
+                ${publishHasToken.cloudflare ? '<label class="check-line"><input type="checkbox" name="cloudflareTokenClear" value="1">清除已保存的 Token</label>' : ''}
+                <div class="settings-actions">
+                  <button type="submit">保存</button>
+                </div>
+              </form>
+              <div class="settings-divider"></div>
+              <form method="post" action="/admin/settings/publish/cloudflare/test">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <div class="settings-actions">
+                  <button type="submit" class="btn">测试连接</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="settings-card">
+              <div class="settings-title">发布渠道 · GitHub Pages</div>
+              <form class="settings-form" method="post" action="/admin/settings" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input type="hidden" name="section" value="github">
+                <label class="settings-label">
+                  <span>Personal Access Token</span>
+                  <input name="githubToken" type="password" autocomplete="new-password" placeholder="${publishHasToken.github ? '已配置，留空则不修改' : '粘贴 GitHub Personal Access Token'}">
+                  <div class="storage-hint">Token 需要 public_repo 权限。每个站点会创建一个公开仓库并启用 Pages。Token 加密存储。</div>
+                </label>
+                <label class="settings-label">
+                  <span>用户名 / 组织名（可选）</span>
+                  <input name="githubOwner" value="${escapeHtml(settings.github_owner || '')}" maxlength="100" placeholder="留空则使用 Token 所属账号">
+                </label>
+                <label class="settings-label">
+                  <span>仓库名称前缀</span>
+                  <input name="githubRepoPrefix" value="${escapeHtml(settings.github_repo_prefix || 'demohub')}" maxlength="40" placeholder="demohub">
+                  <div class="storage-hint">仓库按「前缀-站点ID前8位」命名，访问地址为 https://用户名.github.io/仓库名/。</div>
+                </label>
+                ${publishHasToken.github ? '<label class="check-line"><input type="checkbox" name="githubTokenClear" value="1">清除已保存的 Token</label>' : ''}
+                <div class="settings-actions">
+                  <button type="submit">保存</button>
+                </div>
+              </form>
+              <div class="settings-divider"></div>
+              <form method="post" action="/admin/settings/publish/github/test">
                 <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
                 <div class="settings-actions">
                   <button type="submit" class="btn">测试连接</button>

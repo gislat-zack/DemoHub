@@ -55,13 +55,13 @@ function renderFolderTree({ folders, selectedFolderId, totalCount, ungroupedCoun
   }).join('');
 
   return `<div class="fm-tree">
-    <div class="fm-tree-header">文件夹</div>
+    <div class="fm-tree-header">
+      <span>文件夹</span>
+      <a class="fm-tree-add" href="javascript:void(0)" data-action-modal="new-folder" data-modal-title="新建文件夹" data-action-url="/admin/folders" data-csrf="${escapeHtml(csrfToken)}" data-view="files" title="新建文件夹">${iconSvg('folderPlus', 18)}</a>
+    </div>
     ${allItem}
     ${folderItems}
     ${ungroupedItem}
-    <div class="fm-tree-footer">
-      <a class="btn" href="javascript:void(0)" data-action-modal="new-folder" data-modal-title="新建文件夹" data-action-url="/admin/folders" data-csrf="${escapeHtml(csrfToken)}" data-view="files">+ 新建文件夹</a>
-    </div>
   </div>`;
 }
 
@@ -147,24 +147,8 @@ function fileManagerPage({ folders, selectedFolderId, sites, totalCount, ungroup
     settings,
     dataSize,
     diskStats,
+    mainClass: 'main-content--flush',
     content: `
-      <div class="page-head">
-        <div>
-          <div class="page-title">文件管理</div>
-          <div class="page-desc">按文件夹浏览并整理已上传的静态站点</div>
-        </div>
-        <div class="head-actions">
-          <form class="nav-search-wrap" role="search" id="fileSearchForm" action="#" onsubmit="return false;">
-            <label class="sr-only" for="fileSearch">搜索文件</label>
-            <span class="nav-search-icon">${iconSvg('site', 15)}</span>
-            <input type="search" class="nav-search" id="fileSearch" placeholder="搜索，回车直达" autocomplete="off" autocorrect="off" spellcheck="false">
-            <kbd class="nav-search-kbd">↵</kbd>
-          </form>
-          <div class="nav-toolbar-meta" id="fileResultMeta"></div>
-          <button type="button" class="btn btn-primary" data-open-upload>${iconSvg('upload', 15)}上传文件</button>
-        </div>
-      </div>
-
       ${query.error ? renderToast(query.error, 'error') : ''}
       ${query.folderCreated ? renderToast('文件夹已创建。') : ''}
       ${query.folderDeleted ? renderToast('文件夹已删除，站点已移入未分组。') : ''}
@@ -182,13 +166,21 @@ function fileManagerPage({ folders, selectedFolderId, sites, totalCount, ungroup
               <span>${escapeHtml(folderLabel)}</span>
               <span class="fm-toolbar-count">${escapeHtml(sites.length)} 个站点</span>
             </div>
-            ${sites.length ? `<div class="fm-toolbar-actions">
-              <span class="fm-selected-count" id="fm-selected-count"></span>
+            <div class="fm-toolbar-actions">
+              <form class="nav-search-wrap fm-search" role="search" id="fileSearchForm" action="#" onsubmit="return false;">
+                <label class="sr-only" for="fileSearch">搜索文件</label>
+                <span class="nav-search-icon">${iconSvg('site', 15)}</span>
+                <input type="search" class="nav-search" id="fileSearch" placeholder="搜索，回车直达" autocomplete="off" autocorrect="off" spellcheck="false">
+                <kbd class="nav-search-kbd">↵</kbd>
+              </form>
+              <div class="nav-toolbar-meta" id="fileResultMeta"></div>
+              ${sites.length ? `<span class="fm-selected-count" id="fm-selected-count"></span>
               <form id="fm-batch-download" method="post" action="/admin/sites/download">
                 <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
                 <button class="btn" id="fm-download-btn" type="button" disabled>${iconSvg('download', 15)}批量下载</button>
-              </form>
-            </div>` : ''}
+              </form>` : ''}
+              <button type="button" class="btn btn-primary" data-open-upload>${iconSvg('upload', 15)}上传文件</button>
+            </div>
           </div>
           <div class="fm-content">
             ${renderSiteTable({ sites, folders, csrfToken, selectedFolderId, baseUrl })}
