@@ -11,6 +11,7 @@ const portalRoutes = require('./routes/portal');
 const { startMaintenance } = require('./services/maintenance');
 const { getSiteBase } = require('./services/siteUrl');
 const { startSiteServer } = require('./siteServer');
+const { startAutoCheck } = require('./services/updater');
 
 process.on('unhandledRejection', (reason) => {
   console.error('未处理的 Promise 拒绝：', reason);
@@ -24,6 +25,7 @@ process.on('uncaughtException', (error) => {
 async function main() {
   await initDb();
   startMaintenance();
+  startAutoCheck();
   const siteServer = await startSiteServer();
 
   const app = express();

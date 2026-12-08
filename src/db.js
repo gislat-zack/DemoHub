@@ -457,6 +457,23 @@ function runMigrations() {
   applyMigration(17, () => {
     db.exec("ALTER TABLE api_tokens ADD COLUMN token_value TEXT NOT NULL DEFAULT ''");
   });
+
+  applyMigration(18, () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS netlify_sites (
+        site_id TEXT PRIMARY KEY,
+        netlify_site_id TEXT NOT NULL,
+        netlify_name TEXT NOT NULL DEFAULT '',
+        url TEXT NOT NULL DEFAULT '',
+        admin_url TEXT NOT NULL DEFAULT '',
+        last_deploy_id TEXT NOT NULL DEFAULT '',
+        last_state TEXT NOT NULL DEFAULT '',
+        last_deployed_at TEXT,
+        updated_at TEXT NOT NULL,
+        FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE CASCADE
+      );
+    `);
+  });
 }
 
 async function initDb() {

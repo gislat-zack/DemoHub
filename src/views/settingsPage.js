@@ -1,6 +1,6 @@
 const { layout, escapeHtml, renderToast } = require('./layout');
 
-function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [], apiTokens = [], skillDownloadUrl = '' }) {
+function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [], apiTokens = [], skillDownloadUrl = '', netlify = {}, update = {} }) {
   const siteName = settings.site_name || 'DemoHub';
   const siteSubtitle = settings.site_subtitle == null ? '系统演示环境' : String(settings.site_subtitle);
   const logoUrl = settings.logo_url || '';
@@ -16,10 +16,15 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
     { id: 'register', label: '用户注册' },
     { id: 'share', label: '分享地址' },
     { id: 'api', label: 'API 访问' },
+    { id: 'netlify', label: '外部发布' },
+    { id: 'update', label: '系统更新' },
     { id: 'storage', label: '存储位置' },
     { id: 'nav', label: '导航分组' }
   ];
   const activeTab = tabs.some((item) => item.id === query.tab) ? query.tab : 'basic';
+  const netlifyHasToken = Boolean(netlify.hasToken);
+  const updateHasToken = Boolean(update.hasToken);
+  const updateState = update.state || {};
 
   const tokenRows = apiTokens.length
     ? apiTokens.map((item) => {
@@ -80,6 +85,9 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
       ${query.revoked ? renderToast('密钥已吊销。') : ''}
       ${query.deleted ? renderToast('密钥已删除。') : ''}
       ${query.created ? renderToast('密钥已创建。') : ''}
+      ${query.tested ? renderToast('Netlify 连接正常。') : ''}
+      ${query.checked ? renderToast('已检查更新，当前已是最新版本。') : ''}
+      ${query.updateAvailable ? renderToast('发现新版本，可在「系统更新」中应用。') : ''}
       ${query.error ? renderToast(query.error, 'error') : ''}
 
       <div class="settings-shell">
@@ -275,6 +283,97 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 <pre class="settings-command" id="skillInstallPwsh">${escapeHtml(skillPowerShell)}</pre>
                 <button type="button" class="btn" data-copy-target="skillInstallPwsh">复制 PowerShell 命令</button>
               </details>
+            </div>
+          </section>
+
+          <section class="settings-panel${activeTab === 'netlify' ? ' active' : ''}" data-settings-panel="netlify">
+            <div class="settings-card">
+              <div class="settings-title">外部发布 · Netlify</div>
+              <form class="settings-form" method="post" action="/admin/settings" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input type="hidden" name="section" value="netlify">
+                <label class="settings-label">
+                  <span>Personal Access Token</span>
+                  <input name="netlifyToken" type="password" autocomplete="new-password" placeholder="${netlifyHasToken ? '已配置，留空则不修改' : '粘贴 Netlify Personal Access Token'}">
+                  <div class="storage-hint">在 Netlify 用户设置 → Applications → Personal access tokens 生成。Token 加密存储，不会明文显示。</div>
+                </label>
+                <label class="settings-label">
+                  <span>站点名称前缀</span>
+                  <input name="netlifySitePrefix" value="${escapeHtml(settings.netlify_site_prefix || 'demohub')}" maxlength="40" placeholder="demohub">
+                  <div class="storage-hint">新站点按「前缀-站点ID前8位」命名，例如 demohub-1a2b3c4d。</div>
+                </label>
+                ${netlifyHasToken ? '<label class="check-line"><input type="checkbox" name="netlifyTokenClear" value="1">清除已保存的 Token</label>' : ''}
+                <div class="settings-actions">
+                  <button type="submit">保存</button>
+                </div>
+              </form>
+              <div class="settings-divider"></div>
+              <div class="settings-title">连接测试</div>
+              <div class="storage-hint">保存 Token 后点击测试，确认当前 Token 可以访问 Netlify。</div>
+              <form method="post" action="/admin/settings/netlify/test">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <div class="settings-actions">
+                  <button type="submit" class="btn">测试连接</button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <section class="settings-panel${activeTab === 'update' ? ' active' : ''}" data-settings-panel="update">
+            <div class="settings-card">
+              <div class="settings-title">系统更新</div>
+              <form class="settings-form" method="post" action="/admin/settings" enctype="multipart/form-data">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input type="hidden" name="section" value="update">
+                <div class="settings-switch-row">
+                  <div>
+                    <div class="settings-switch-title">自动检查更新</div>
+                    <div class="storage-hint">每 6 小时检查一次 GitHub，只提示新版本，不会自动替换代码。</div>
+                  </div>
+                  <label class="switch">
+                    <input type="checkbox" name="updateEnabled" value="1" ${update.enabled ? 'checked' : ''}>
+                    <span class="switch-ui" aria-hidden="true"></span>
+                  </label>
+                </div>
+                <label class="settings-label">
+                  <span>GitHub 仓库</span>
+                  <input name="updateRepo" value="${escapeHtml(update.repo || 'gislat-zack/DemoHub')}" maxlength="120" placeholder="owner/repo">
+                </label>
+                <label class="settings-label">
+                  <span>分支</span>
+                  <input name="updateBranch" value="${escapeHtml(update.branch || 'main')}" maxlength="100" placeholder="main">
+                </label>
+                <label class="settings-label">
+                  <span>GitHub Token（可选）</span>
+                  <input name="updateToken" type="password" autocomplete="new-password" placeholder="${updateHasToken ? '已配置，留空则不修改' : '公开仓库可留空，私有仓库需填写'}">
+                  <div class="storage-hint">用于访问私有仓库或避免 GitHub 限流，Token 加密存储。</div>
+                </label>
+                ${updateHasToken ? '<label class="check-line"><input type="checkbox" name="updateTokenClear" value="1">清除已保存的 Token</label>' : ''}
+                <div class="settings-actions">
+                  <button type="submit">保存</button>
+                </div>
+              </form>
+              <div class="settings-divider"></div>
+              <div class="settings-title">更新状态</div>
+              <div class="update-state">
+                <div>当前版本：<code>${escapeHtml((updateState.currentCommit || '').slice(0, 12) || '未记录')}</code></div>
+                <div>最新版本：<code>${escapeHtml((updateState.latestCommit || '').slice(0, 12) || '未检查')}</code></div>
+                <div>上次检查：${escapeHtml(updateState.checkedAt ? new Date(updateState.checkedAt).toLocaleString('zh-CN', { hour12: false }) : '从未检查')}</div>
+                <div>状态：${updateState.available ? '发现新版本' : '已是最新或未检查'}</div>
+                ${updateState.lastError ? `<div class="update-error">${escapeHtml(updateState.lastError)}</div>` : ''}
+              </div>
+              <div class="update-actions">
+                <form method="post" action="/admin/settings/update/check">
+                  <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                  <button type="submit" class="btn">检查更新</button>
+                </form>
+                <form method="post" action="/admin/settings/update/apply" data-confirm="更新会替换代码并重启服务，确认继续吗？">
+                  <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                  <button type="submit" class="btn btn-primary">立即更新</button>
+                </form>
+              </div>
+              <div id="updateStatus" class="netlify-status" hidden></div>
+              <div class="storage-hint">更新会保留 data 目录和 config.json；依赖有变化时会执行 npm ci，失败会自动回滚代码。</div>
             </div>
           </section>
 
@@ -581,6 +680,35 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
         });
         var overlay = document.getElementById('dirPickerOverlay');
         if (overlay) overlay.addEventListener('click', closePicker);
+      })();
+
+      (function () {
+        var jobId = ${JSON.stringify(query.updateJob || '')};
+        var statusEl = document.getElementById('updateStatus');
+        if (!jobId || !statusEl) return;
+        statusEl.hidden = false;
+        statusEl.textContent = '正在更新…';
+        var timer = setInterval(function () {
+          fetch('/admin/settings/update/status?jobId=' + encodeURIComponent(jobId))
+            .then(function (response) { return response.json(); })
+            .then(function (data) {
+              if (data.error) {
+                clearInterval(timer);
+                statusEl.classList.add('is-error');
+                statusEl.textContent = data.error;
+                return;
+              }
+              statusEl.textContent = data.message || '处理中…';
+              if (data.status === 'ready') {
+                clearInterval(timer);
+                statusEl.classList.remove('is-error');
+              } else if (data.status === 'error') {
+                clearInterval(timer);
+                statusEl.classList.add('is-error');
+              }
+            })
+            .catch(function () {});
+        }, 2000);
       })();
       </script>
     `

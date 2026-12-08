@@ -15,6 +15,13 @@ const CRC_TABLE = (() => {
   return table;
 })();
 
+function crc32Buffer(buf, crc = 0xffffffff) {
+  for (let i = 0; i < buf.length; i += 1) {
+    crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
 function dosDateTime(date = new Date()) {
   const time = (date.getHours() << 11) | (date.getMinutes() << 5) | Math.floor(date.getSeconds() / 2);
   const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
@@ -114,7 +121,18 @@ async function appendEntry(res, state, entry) {
   let compressed = 0;
   let uncompressed = 0;
   if (!entry.directory) {
-    const result = await streamDeflate(entry.filePath, res);
+    let result;
+    if (entry.buffer) {
+      const compressedBuffer = zlib.deflateRawSync(entry.buffer);
+      result = {
+        crc: crc32Buffer(entry.buffer),
+        compressed: compressedBuffer.length,
+        uncompressed: entry.buffer.length
+      };
+      await writeChunk(res, compressedBuffer);
+    } else {
+      result = await streamDeflate(entry.filePath, res);
+    }
     crc = result.crc;
     compressed = result.compressed;
     uncompressed = result.uncompressed;
@@ -155,25 +173,33 @@ async function collectFiles(rootDir) {
   return files;
 }
 
-async function writeZip(dest, folders, onProgress) {
+async function writeZip(dest, folders, onProgress, extraFiles = []) {
   const report = (progress) => {
     if (onProgress) onProgress(progress);
   };
   report({ done: 0, total: 0, current: '正在统计文件' });
   const planned = [];
   for (const folder of folders) {
+    const prefix = folder.name ? `${String(folder.name).replace(/\/+$/, '')}/` : '';
     const files = await collectFiles(folder.rootDir);
     if (files.length === 0) {
-      planned.push({ name: `${folder.name}/`, directory: true, label: folder.name });
+      if (prefix) planned.push({ name: prefix, directory: true, label: folder.name });
     } else {
       for (const file of files) {
         planned.push({
-          name: `${folder.name}/${file.rel}`,
+          name: `${prefix}${file.rel}`,
           filePath: file.filePath,
           label: file.rel.split('/').pop()
         });
       }
     }
+  }
+
+  for (const extra of extraFiles || []) {
+    const content = Buffer.isBuffer(extra.content)
+      ? extra.content
+      : Buffer.from(String(extra.content ?? ''), 'utf8');
+    planned.push({ name: extra.name, buffer: content, label: extra.name });
   }
 
   const state = { offset: 0, centrals: [] };

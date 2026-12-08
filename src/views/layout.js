@@ -197,7 +197,7 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
   <meta name="csrf-token" content="${escapeHtml(csrfToken || '')}">
   <title>${escapeHtml(pageTitle)}</title>
   ${favicon ? `<link rel="icon" href="${escapeHtml(favicon)}">` : ''}
-  <link rel="stylesheet" href="/admin-static/admin.css?v=20261106-switch2">
+  <link rel="stylesheet" href="/admin-static/admin.css?v=20261208-netlify-update">
 </head>
 <body>
   ${shell}

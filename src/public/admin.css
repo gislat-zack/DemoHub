@@ -1917,6 +1917,21 @@ a.btn.btn-primary:hover,
 .key-scope-title { font-size: 14px; font-weight: 500; color: var(--text-2); }
 .key-scope-option { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); cursor: pointer; }
 .key-scope-option input { margin: 0; flex: none; }
+.settings-card + .settings-card { margin-top: 16px; }
+.netlify-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.netlify-status {
+  margin-top: 12px; padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--bg); border: 1px solid var(--border);
+  font-size: 14px; color: var(--text-2); word-break: break-all;
+}
+.netlify-status.is-error { color: var(--danger); border-color: var(--danger); }
+.netlify-status a { color: var(--primary); }
+.netlify-status[hidden] { display: none; }
+.update-state { display: grid; gap: 6px; font-size: 14px; color: var(--text-2); margin-bottom: 12px; }
+.update-state code { font-size: 12px; background: var(--bg); padding: 1px 6px; border-radius: 4px; }
+.update-error { color: var(--danger); }
+.update-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.update-actions form { display: inline-flex; margin: 0; }
 .nav-group-dialog-footer {
   display: flex;
   justify-content: flex-end;

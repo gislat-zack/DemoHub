@@ -21,6 +21,7 @@ const { createDownloadJob, getDownloadJob, publicJob } = require('../../services
 const { getDirectoryTree } = require('../../services/dirTree');
 const { listVersions, listAllVersionDirs } = require('../../services/siteVersionStore');
 const { rollbackSite } = require('../../services/publishService');
+const netlifyService = require('../../services/netlify');
 const { requireAuth, requireAdmin, requireCsrf } = require('../../middleware/auth');
 const { siteVersionsPage } = require('../../views/siteVersionsPage');
 const {
@@ -271,7 +272,9 @@ router.get('/admin/sites/:id/versions', requireAdmin, (req, res) => {
     settings: req.appSettings,
     dataSize: req.dataSize,
     diskStats: req.diskStats,
-    baseUrl: getShareBaseUrl(req)
+    baseUrl: getShareBaseUrl(req),
+    netlify: netlifyService.getMapping(site.id),
+    netlifyEnabled: netlifyService.hasToken()
   }));
 });
 
@@ -282,6 +285,33 @@ router.post('/admin/sites/:id/rollback/:version', requireAdmin, requireCsrf, (re
   } catch (error) {
     res.redirect(`/admin/sites/${encodeURIComponent(req.params.id)}/versions?error=${encodeURIComponent(error.message)}`);
   }
+});
+
+router.post('/admin/sites/:id/netlify/:version', requireAdmin, requireCsrf, (req, res) => {
+  const siteId = req.params.id;
+  const back = (params) => {
+    const search = new URLSearchParams(params);
+    return `/admin/sites/${encodeURIComponent(siteId)}/versions?${search.toString()}`;
+  };
+  if (!netlifyService.hasToken()) {
+    res.redirect(back({ error: '请先在系统设置中配置 Netlify Token' }));
+    return;
+  }
+  try {
+    const job = netlifyService.startDeployJob({ siteId, version: Number(req.params.version) });
+    res.redirect(back({ netlifyJob: job.id }));
+  } catch (error) {
+    res.redirect(back({ error: error.message || '发布失败' }));
+  }
+});
+
+router.get('/admin/sites/:id/netlify/jobs/:jobId', requireAdmin, (req, res) => {
+  const job = netlifyService.getJob(req.params.jobId, req.params.id);
+  if (!job) {
+    res.status(404).json({ error: '任务不存在或已过期' });
+    return;
+  }
+  res.json({ id: job.id, status: job.status, message: job.message, url: job.url, error: job.error });
 });
 
 router.get('/admin/chart-data', requireAuth, (req, res) => {

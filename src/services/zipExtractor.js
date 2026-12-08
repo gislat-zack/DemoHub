@@ -223,8 +223,14 @@ async function extractZip(zipPath, destDir, limits, options = {}) {
       if (finished) return;
       finished = true;
       try {
+        const result = { fileCount, sizeBytes: totalSize };
+        // 代码更新包等场景不需要 HTML 主文件
+        if (options.requireHtml === false) {
+          resolve(result);
+          return;
+        }
         const entryFile = chooseEntryFile(options.entryFile, htmlFiles);
-        resolve({ fileCount, sizeBytes: totalSize, entryFile });
+        resolve({ ...result, entryFile });
       } catch (error) {
         reject(error);
       }

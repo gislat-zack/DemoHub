@@ -10,6 +10,9 @@ const { requireAdmin, requireCsrf } = require('../../middleware/auth');
 const { settingsPage } = require('../../views/settingsPage');
 const { listGroups: listNavGroups } = require('../../services/navStore');
 const { listTokens, createToken, revokeToken, deleteToken } = require('../../services/apiTokenStore');
+const { encryptToken } = require('../../services/tokenCipher');
+const netlifyService = require('../../services/netlify');
+const updater = require('../../services/updater');
 const { normalizeShareBase, adminRedirect } = require('./lib');
 
 function buildSkillDownloadUrl(req) {
@@ -40,6 +43,12 @@ const logoUpload = multer({
 router.get('/admin/settings', requireAdmin, (req, res) => {
   try {
     const settings = settingsStore.getAll();
+    const netlifyHasToken = Boolean(settings.netlify_token);
+    const updateHasToken = Boolean(settings.update_token);
+    // 敏感 Token 只判断是否存在，不传入视图
+    delete settings.netlify_token;
+    delete settings.update_token;
+
     res.send(settingsPage({
       settings,
       query: req.query,
@@ -50,7 +59,9 @@ router.get('/admin/settings', requireAdmin, (req, res) => {
       currentDataDir: config.dataDir,
       navGroups: listNavGroups(),
       apiTokens: listTokens(),
-      skillDownloadUrl: buildSkillDownloadUrl(req)
+      skillDownloadUrl: buildSkillDownloadUrl(req),
+      netlify: { hasToken: netlifyHasToken },
+      update: { ...updater.getPublicSettings(), hasToken: updateHasToken }
     }));
   } catch (error) {
     res.redirect(adminRedirect({ error: error.message }));
@@ -113,7 +124,7 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
     }
 
     try {
-      const section = ['basic', 'logo', 'login', 'theme', 'register', 'share'].includes(req.body.section) ? req.body.section : 'basic';
+      const section = ['basic', 'logo', 'login', 'theme', 'register', 'share', 'netlify', 'update'].includes(req.body.section) ? req.body.section : 'basic';
       const back = (extra = {}) => {
         const params = new URLSearchParams({ tab: section, ...extra });
         return `/admin/settings?${params.toString()}`;
@@ -161,6 +172,26 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
       } else if (section === 'share') {
         updates.public_base_url = normalizeShareBase(req.body.publicBaseUrl);
         updates.public_sites_base_url = normalizeShareBase(req.body.publicSitesBaseUrl);
+      } else if (section === 'netlify') {
+        updates.netlify_site_prefix = (req.body.netlifySitePrefix || 'demohub').trim().slice(0, 40) || 'demohub';
+        if (req.body.netlifyTokenClear === '1') {
+          updates.netlify_token = '';
+        }
+        const netlifyToken = (req.body.netlifyToken || '').trim();
+        if (netlifyToken) updates.netlify_token = encryptToken(netlifyToken);
+      } else if (section === 'update') {
+        const repo = (req.body.updateRepo || '').trim();
+        if (repo && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+          throw new Error('仓库格式应为 owner/repo');
+        }
+        updates.update_enabled = req.body.updateEnabled === '1' ? '1' : '0';
+        updates.update_repo = repo || updater.DEFAULT_REPO;
+        updates.update_branch = (req.body.updateBranch || 'main').trim().slice(0, 100) || 'main';
+        if (req.body.updateTokenClear === '1') {
+          updates.update_token = '';
+        }
+        const updateToken = (req.body.updateToken || '').trim();
+        if (updateToken) updates.update_token = encryptToken(updateToken);
       } else {
         updates.theme = req.body.theme === 'dark' ? 'dark' : 'light';
       }
@@ -172,6 +203,42 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
       return res.redirect('/admin/settings?error=' + encodeURIComponent(saveError.message));
     }
   });
+});
+
+router.post('/admin/settings/netlify/test', requireAdmin, requireCsrf, async (req, res) => {
+  try {
+    await netlifyService.testConnection();
+    res.redirect('/admin/settings?tab=netlify&tested=1');
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=netlify&error=${encodeURIComponent(error.message || '连接失败')}`);
+  }
+});
+
+router.post('/admin/settings/update/check', requireAdmin, requireCsrf, async (req, res) => {
+  try {
+    const state = await updater.checkForUpdate();
+    res.redirect(`/admin/settings?tab=update&${state.available ? 'updateAvailable=1' : 'checked=1'}`);
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=update&error=${encodeURIComponent(error.message || '检查更新失败')}`);
+  }
+});
+
+router.post('/admin/settings/update/apply', requireAdmin, requireCsrf, (req, res) => {
+  try {
+    const job = updater.startApplyJob();
+    res.redirect(`/admin/settings?tab=update&updateJob=${encodeURIComponent(job.id)}`);
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=update&error=${encodeURIComponent(error.message || '更新失败')}`);
+  }
+});
+
+router.get('/admin/settings/update/status', requireAdmin, (req, res) => {
+  const job = updater.getApplyJob(String(req.query.jobId || ''));
+  if (!job) {
+    res.status(404).json({ error: '任务不存在或已过期' });
+    return;
+  }
+  res.json({ id: job.id, status: job.status, message: job.message, error: job.error });
 });
 
 router.post('/admin/settings/data-dir', requireAdmin, requireCsrf, (req, res) => {
