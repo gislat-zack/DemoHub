@@ -163,7 +163,6 @@ function logAudit({ tokenId, action, targetId = null, ip = '', status = 'ok', me
 }
 
 module.exports = {
-  SCOPES,
   normalizeScopes,
   listTokens,
   createToken,

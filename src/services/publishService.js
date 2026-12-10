@@ -83,7 +83,6 @@ function rollbackSite(siteId, version) {
 }
 
 module.exports = {
-  VERSION_RETENTION,
   httpError,
   updateSiteFromUpload,
   rollbackSite

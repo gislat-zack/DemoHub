@@ -19,7 +19,7 @@ const PAGE_ICON_GROUPS = [
 ];
 
 function buildSiteSelectOptions(sites, selectedId) {
-  if (!sites || sites.length === 0) return '<option value="">（请先在网站管理中上传站点）</option>';
+  if (!sites || sites.length === 0) return '<option value="">（请先在站点管理中上传站点）</option>';
   return sites.map((s) => {
     const label = s.originalName || s.id.slice(0, 8);
     return `<option value="${escapeHtml(s.id)}" ${s.id === selectedId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
@@ -158,7 +158,7 @@ function accentPicker(theme) {
 function layoutPicker(name, value) {
   const top = value !== 'sidebar';
   const topbarSvg = `<svg viewBox="0 0 140 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect x="0" y="0" width="140" height="80" rx="6" fill="var(--surface-2,#eef0f3)"/>
+    <rect x="0" y="0" width="140" height="80" rx="6" fill="var(--bg,#eef0f3)"/>
     <rect x="0" y="0" width="140" height="20" rx="6" fill="var(--primary,#1677ff)"/>
     <rect x="0" y="14" width="140" height="6" fill="var(--primary,#1677ff)"/>
     <circle cx="12" cy="10" r="4" fill="#fff" opacity=".85"/>
@@ -172,7 +172,7 @@ function layoutPicker(name, value) {
     <rect x="10" y="60" width="70" height="10" rx="3" fill="var(--primary-soft,#e6f0ff)"/>
   </svg>`;
   const sidebarSvg = `<svg viewBox="0 0 140 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <rect x="0" y="0" width="140" height="80" rx="6" fill="var(--surface-2,#eef0f3)"/>
+    <rect x="0" y="0" width="140" height="80" rx="6" fill="var(--bg,#eef0f3)"/>
     <rect x="0" y="0" width="36" height="80" rx="6" fill="var(--primary,#1677ff)"/>
     <rect x="0" y="20" width="36" height="60" fill="var(--primary,#1677ff)"/>
     <circle cx="18" cy="10" r="4" fill="#fff" opacity=".85"/>
@@ -208,7 +208,7 @@ function renderCreatePanel(csrfToken) {
         <span class="ppa-field-note">访问地址 /portal/标识，只能使用小写字母、数字和连字符</span></label>
       <label><span>描述</span><textarea name="description" maxlength="200" placeholder="可选"></textarea></label>
       <label><span>布局方式</span>${layoutPicker('layout', 'topbar')}</label>
-      <div class="settings-actions"><button type="submit">创建</button></div>
+      <div class="settings-actions"><button type="submit" class="btn btn-primary">创建</button></div>
     </form></div>`;
 }
 
@@ -331,7 +331,7 @@ function renderPageForm({ portal, pages, sites, csrfToken, page = null, parentId
         <div class="settings-switch-row"><div><div class="settings-switch-title">在菜单中显示</div></div><label class="switch"><input type="checkbox" name="visible" ${!page || page.visible ? 'checked' : ''}><span class="switch-ui" aria-hidden="true"></span></label></div>
       </div>
       <div class="settings-actions">
-        <button type="submit">${isEdit ? '保存' : '添加'}</button>
+        <button type="submit" class="btn btn-primary">${isEdit ? '保存' : '添加'}</button>
         <a class="btn" href="/admin/portals/${escapeHtml(portal.id)}">取消</a>
         ${isEdit ? `<a class="btn" href="/portal/${escapeHtml(portal.slug)}/${escapeHtml(page.routePath)}" target="_blank">预览</a>` : ''}
       </div></form>
@@ -420,27 +420,26 @@ function portalAdminPage({ portals, sites, selectedPortal, pages = [], query, cu
       .ppa-shell{grid-template-columns:220px minmax(0,1fr);align-items:stretch;min-height:calc(100vh - 32px)}
       .ppa-side{gap:2px;max-height:calc(100vh - 32px);overflow:auto}
       .ppa-shell .settings-main{display:flex;flex-direction:column;min-height:0}
-      .ppa-side-link{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border-radius:8px;color:var(--text-1);text-decoration:none;font-size:14px}
+      .ppa-side-link{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;border-radius:var(--radius-md);color:var(--text-1);text-decoration:none;font-size:14px}
       .ppa-side-mark{width:16px;height:16px;display:inline-flex;align-items:center;justify-content:center;color:currentColor;flex:none}
       .ppa-side-mark svg{width:16px;height:16px}
       .ppa-side-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-      .ppa-side-link:hover{background:var(--surface-2,rgba(0,0,0,.04))}
+      .ppa-side-link:hover{background:var(--surface-hover)}
       .ppa-side-link.active{background:var(--primary-soft);color:var(--primary);font-weight:600}
       .ppa-side-head{display:flex;align-items:center;justify-content:space-between;padding:2px 0 8px 8px}
-      .ppa-side-title{font-size:16px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--text-3)}
-      .ppa-side-add{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:var(--radius-sm);color:var(--text-3);transition:all .12s}
+      .ppa-side-title{font-size:14px;font-weight:600;color:var(--text-2)}
+      .ppa-side-add{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:var(--radius-md);color:var(--text-3);transition:all .12s}
       .ppa-side-add:hover{background:var(--surface-hover);color:var(--text-1)}
       .ppa-side-add.active{background:var(--primary-soft);color:var(--primary)}
-      .ppa-menu{min-width:0;flex:1;display:flex;flex-direction:column;min-height:0;border:1px solid var(--border);border-radius:12px;background:var(--surface);overflow:hidden}
+      .ppa-menu{min-width:0;flex:1;display:flex;flex-direction:column;min-height:0;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);overflow:hidden}
       .ppa-menu-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 12px;border-bottom:1px solid var(--border);flex:none}
       .ppa-menu-titlewrap{min-width:0}
-      .ppa-menu-title{font-size:16px;font-weight:650;color:var(--text-1)}
+      .ppa-menu-title{font-size:16px;font-weight:600;color:var(--text-1)}
       .ppa-menu-sub{margin-top:2px;font-size:12px;color:var(--text-3)}
       .ppa-menu-actions{display:flex;align-items:center;gap:8px;flex:none;position:relative;z-index:2}
-      .ppa-menu-actions .btn{height:32px;padding:0 12px;font-size:13px;text-decoration:none}
       .ppa-tree-wrap{flex:1;min-height:0;overflow:auto}
-      .ppa-table{width:100%;border-collapse:collapse;font-size:13px;color:var(--text-1)}
-      .ppa-table th{height:40px;padding:0 12px;text-align:left;font-weight:600;color:var(--text-2);background:var(--surface-2,rgba(0,0,0,.03));border-bottom:1px solid var(--border);white-space:nowrap}
+      .ppa-table{width:100%;border-collapse:collapse;font-size:14px;color:var(--text-1)}
+      .ppa-table th{height:40px;padding:0 12px;text-align:left;font-weight:500;color:var(--text-1);background:var(--surface-hover);border-bottom:1px solid var(--border);white-space:nowrap}
       .ppa-table td{height:44px;padding:0 12px;border-bottom:1px solid var(--border);vertical-align:middle}
       .ppa-table tr:last-child td{border-bottom:0}
       .ppa-row.is-active td{background:var(--primary-soft)}
@@ -456,113 +455,95 @@ function portalAdminPage({ portals, sites, selectedPortal, pages = [], query, cu
       .ppa-ops a:hover{text-decoration:underline}
       .ppa-target{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .ppa-modal{position:fixed;inset:0;z-index:8000;display:flex;align-items:center;justify-content:center;padding:24px}
-      .ppa-modal-box:has(.ppa-settings){width:min(960px,96vw);max-height:none;overflow:visible;border-radius:8px;padding:0}
-      .ppa-modal-box:has(.ppa-settings)>.ppa-modal-close{top:8px;right:12px;width:32px;height:32px;border-radius:6px;color:rgba(0,0,0,.45);font-size:20px}
-      .ppa-modal-box:has(.ppa-settings)>.ppa-modal-close:hover{background:rgba(0,0,0,.06);color:rgba(0,0,0,.88)}
-      .ppa-settings .ant-modal-header{display:flex;align-items:center;height:48px;padding:0 52px 0 24px;border-bottom:1px solid #f0f0f0}
-      .ppa-settings .ant-modal-title{font-size:16px;font-weight:600;line-height:1.5;color:rgba(0,0,0,.88)}
-      .ppa-settings .ant-modal-body{padding:14px 24px 2px}
+      .ppa-modal-box:has(.ppa-settings){width:min(960px,96vw);max-height:none;overflow:visible;border-radius:var(--radius-lg);padding:0}
+      .ppa-settings .ant-modal-header{display:flex;align-items:center;height:56px;padding:0 52px 0 24px;border-bottom:1px solid var(--split)}
+      .ppa-settings .ant-modal-title{font-size:16px;font-weight:600;line-height:1.5;color:var(--text-1)}
+      .ppa-settings .ant-modal-body{padding:16px 24px 2px}
       .ppa-settings .ant-form-row{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
       .ppa-settings .ant-form-item{display:flex;align-items:flex-start;margin-bottom:12px}
       .ppa-settings .ant-form-item-label{flex:0 0 108px;padding-top:5px;text-align:right}
-      .ppa-settings .ant-form-item-label label{color:rgba(0,0,0,.88);font-size:14px;line-height:22px}
+      .ppa-settings .ant-form-item-label label{color:var(--text-1);font-size:14px;line-height:22px}
       .ppa-settings .ant-form-item-label label::after{content:':';margin-inline-start:2px;margin-inline-end:8px}
-      .ppa-settings .ant-form-item-required{display:inline-block;margin-inline-end:4px;color:#ff4d4f;font-family:SimSun,sans-serif;line-height:1}
+      .ppa-settings .ant-form-item-required{display:inline-block;margin-inline-end:4px;color:var(--danger);font-family:SimSun,sans-serif;line-height:1}
       .ppa-settings .ant-form-item-required::before{content:'*'}
       .ppa-settings .ant-form-item-control{flex:1;min-width:0}
-      .ppa-settings .ant-form-item-extra{margin-top:2px;color:rgba(0,0,0,.45);font-size:12px;line-height:1.4}
-      .ppa-settings .ant-input{width:100%;height:32px;padding:4px 11px;border:1px solid #d9d9d9;border-radius:6px;background:#fff;color:rgba(0,0,0,.88);font-size:14px;font-family:inherit;outline:none;transition:border-color .2s,box-shadow .2s}
+      .ppa-settings .ant-form-item-extra{margin-top:2px;color:var(--text-3);font-size:12px;line-height:1.4}
+      .ppa-settings .ant-input{width:100%;height:32px;padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text-1);font-size:14px;font-family:inherit;outline:none;transition:border-color .2s,box-shadow .2s}
       .ppa-settings select.ant-input{padding-right:28px}
-      .ppa-settings .ant-input:hover{border-color:#4096ff}
-      .ppa-settings .ant-input:focus{border-color:#1677ff;box-shadow:0 0 0 2px rgba(5,145,255,.1)}
+      .ppa-settings .ant-input:hover{border-color:var(--primary-hover)}
+      .ppa-settings .ant-input:focus{border-color:var(--primary);box-shadow:var(--focus-ring)}
       .ppa-settings .ant-logo-row{display:flex;align-items:center;gap:16px;min-height:32px}
-      .ppa-settings .ant-checkbox{display:inline-flex;align-items:center;gap:8px;min-height:32px;color:rgba(0,0,0,.88);font-size:14px;cursor:pointer}
-      .ppa-settings .ant-checkbox input{width:16px;height:16px;margin:0;accent-color:#1677ff}
-      .ppa-settings .ant-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:4px 15px;border:1px solid #d9d9d9;border-radius:6px;background:#fff;color:rgba(0,0,0,.88);font-size:14px;line-height:1;text-decoration:none;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.02)}
-      .ppa-settings .ant-btn:hover{color:#4096ff;border-color:#4096ff}
-      .ppa-settings .ant-btn-primary{background:#1677ff;border-color:#1677ff;color:#fff;box-shadow:0 2px 0 rgba(5,145,255,.1)}
-      .ppa-settings .ant-btn-primary:hover{background:#4096ff;border-color:#4096ff;color:#fff}
-      .ppa-settings .ant-btn-dangerous{color:#ff4d4f;border-color:#ff4d4f;background:#fff;box-shadow:none}
-      .ppa-settings .ant-btn-dangerous:hover{color:#ff7875;border-color:#ff7875;background:#fff}
+      .ppa-settings .ant-checkbox{display:inline-flex;align-items:center;gap:8px;min-height:32px;color:var(--text-1);font-size:14px;cursor:pointer}
+      .ppa-settings .ant-checkbox input{width:16px;height:16px;margin:0;accent-color:var(--primary)}
+      .ppa-settings .ant-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 15px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text-1);font-size:14px;line-height:22px;text-decoration:none;cursor:pointer;transition:all var(--motion)}
+      .ppa-settings .ant-btn:hover{color:var(--primary-hover);border-color:var(--primary-hover)}
+      .ppa-settings .ant-btn-primary{background:var(--primary);border-color:var(--primary);color:#fff}
+      .ppa-settings .ant-btn-primary:hover{background:var(--primary-hover);border-color:var(--primary-hover);color:#fff}
+      .ppa-settings .ant-btn-dangerous{color:var(--danger);border-color:var(--danger);background:var(--surface)}
+      .ppa-settings .ant-btn-dangerous:hover{color:#ff7875;border-color:#ff7875;background:var(--surface)}
       .ppa-settings .ant-logo-row .ant-btn input{display:none}
-      .ppa-settings .ant-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-top:1px solid #f0f0f0}
+      .ppa-settings .ant-modal-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;border-top:1px solid var(--split)}
       .ppa-settings .ant-footer-danger,.ppa-settings .ant-footer-actions{display:flex;align-items:center;gap:8px;margin:0}
       .ppa-settings .ppa-layout-picker{gap:8px}
-      .ppa-settings .ppa-layout-option{gap:2px;padding:4px 6px;border-radius:8px;background:#fff}
+      .ppa-settings .ppa-layout-option{gap:2px;padding:4px 6px;border-radius:var(--radius-lg);background:var(--surface)}
       .ppa-settings .ppa-layout-visual{height:36px}
       .ppa-settings .ppa-accent-picker{gap:6px}
       .ppa-settings .ppa-accent-option{height:28px;padding:0 8px 0 6px;font-size:12px}
       .ppa-modal-mask{position:absolute;inset:0;z-index:0;background:rgba(15,23,42,.35)}
-      .ppa-modal-box{position:relative;z-index:1;width:min(640px,94vw);max-height:86vh;overflow:auto;background:var(--surface);border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.2)}
-      .ppa-modal-close{position:absolute;top:12px;right:12px;z-index:2;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:8px;color:var(--text-2);font-size:22px;line-height:1;text-decoration:none}
+      .ppa-modal-box{position:relative;z-index:1;width:min(640px,94vw);max-height:86vh;overflow:auto;background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-pop)}
+      .ppa-modal-close{position:absolute;top:12px;right:12px;z-index:2;width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:var(--radius-md);color:var(--text-2);font-size:0;line-height:0;text-decoration:none;transition:all var(--motion)}
       .ppa-modal-close:hover{background:var(--surface-hover);color:var(--text-1)}
+      .ppa-modal-close::before,.ppa-modal-close::after{content:"";position:absolute;left:2px;right:2px;top:15px;height:2px;border-radius:1px;background:currentColor}
+      .ppa-modal-close::before{transform:rotate(45deg)}
+      .ppa-modal-close::after{transform:rotate(-45deg)}
       .ppa-modal .settings-title{padding-right:28px}
       .ppa-modal .settings-card{border:0;box-shadow:none;background:transparent;margin:0}
       .ppa-tree-empty,.ppa-empty,.ppa-hint,.ppa-field-note{color:var(--text-2);font-size:13px}
       .ppa-tree-empty{padding:28px 16px;text-align:center}.ppa-empty{padding:8px 0 4px}.ppa-hint{margin:-4px 0 14px}.ppa-field-note{font-size:12px}
       .ppa-site-form{display:grid;gap:12px}
-      .ppa-site-form>label,.ppa-grid-2>label,.ppa-logo-side{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-2)}
-      .ppa-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-      .ppa-logo-block{display:flex;flex-direction:column;gap:6px}
-      .ppa-logo-line{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:36px}
-      .ppa-logo-line>span{font-size:14px;color:var(--text-1)}
-      .ppa-upload-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 16px;border-radius:8px;background:var(--primary);color:#fff;font-size:13px;font-weight:600;cursor:pointer}
-      .ppa-upload-btn:hover{filter:brightness(.96)}
-      .ppa-upload-btn input{display:none}
-      .ppa-login-row{display:flex;align-items:center;gap:12px}
-      .ppa-login-row input[type=text],.ppa-login-row input:not([type=checkbox]){flex:1;min-width:0}
-      .ppa-inline-check{display:inline-flex;align-items:center;gap:8px;margin:0;color:var(--text-1);font-size:14px;white-space:nowrap;cursor:pointer}
-      .ppa-inline-check input{width:16px;height:16px;margin:0;accent-color:var(--primary);cursor:pointer;flex:none}
-      .ppa-site-form input:not([type=checkbox]),.ppa-site-form select,.ppa-site-form textarea{padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius-sm);font-size:14px;background:var(--surface);color:var(--text-1);font-family:inherit}
-      .ppa-site-form input[type=file]{padding:0;border:0;background:transparent}
-      .ppa-logo-preview{width:88px;height:40px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--primary);border-radius:8px;background:var(--primary-soft);color:var(--primary);overflow:hidden;font-size:12px;font-weight:600}
-      .ppa-logo-preview img{max-width:100%;max-height:100%;object-fit:contain}
-      .ppa-site-form textarea{resize:vertical;min-height:40px}
+      .ppa-site-form>label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--text-2)}
+      .ppa-site-form input:not([type=checkbox]),.ppa-site-form select,.ppa-site-form textarea{padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius-md);height:32px;font-size:14px;background:var(--surface);color:var(--text-1);font-family:inherit}
+      .ppa-site-form textarea{height:auto;min-height:40px;padding:8px 11px;resize:vertical}
       .ppa-check-row{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
       .ppa-check-row label{display:inline-flex;align-items:center;gap:8px;margin:0;color:var(--text-1);font-size:14px;white-space:nowrap;cursor:pointer}
       .ppa-check-row input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--primary);cursor:pointer;flex:none}
       .ppa-accent-picker{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-      .ppa-accent-option{position:relative;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 8px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--text-1);font-size:13px;cursor:pointer}
+      .ppa-accent-option{position:relative;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px 0 8px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--surface);color:var(--text-1);font-size:13px;cursor:pointer}
       .ppa-accent-option::before{content:'';width:14px;height:14px;border-radius:50%;background:var(--swatch);flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
       .ppa-accent-option input{position:absolute;opacity:0;width:0;height:0}
       .ppa-accent-option.active,.ppa-accent-option:has(input:checked){border-color:var(--swatch);box-shadow:0 0 0 2px color-mix(in srgb, var(--swatch) 28%, #fff)}
       .ppa-layout-picker{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-      .ppa-layout-option{display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid var(--border);border-radius:10px;cursor:pointer;text-align:center;font-size:12px}
+      .ppa-layout-option{display:flex;flex-direction:column;gap:2px;padding:8px;border:1px solid var(--border);border-radius:var(--radius-lg);cursor:pointer;text-align:center;font-size:12px}
       .ppa-layout-option input{display:none}
       .ppa-layout-option.active{border-color:var(--primary);box-shadow:0 0 0 2px var(--primary-soft)}
       .ppa-layout-visual{height:52px;background:transparent;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}
       .ppa-layout-visual svg{width:100%;height:100%;display:block;border-radius:6px}
       .ppa-badge{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:4px;background:var(--primary-soft);color:var(--primary);font-size:12px;margin-right:4px}
-      .ppa-badge.ok{background:#e8f7ee;color:#1f8a4c}
-      .ppa-badge.muted{background:var(--surface-2,rgba(0,0,0,.08));color:var(--text-2)}
+      .ppa-badge.ok{background:var(--success-soft);color:var(--success)}
+      .ppa-badge.muted{background:var(--surface-hover);color:var(--text-2)}
       .ppa-delete-form{margin-top:12px;padding-top:12px;border-top:1px solid var(--border);display:flex;gap:8px}
-      .ppa-arm-delete,.ppa-confirm-delete{background:transparent;color:#d14343;border:1px solid currentColor;border-radius:8px;padding:8px 12px;cursor:pointer}
-      .settings-actions{display:flex;gap:10px;align-items:center;padding-top:4px}
-      .settings-actions button{padding:9px 18px;border:0;border-radius:8px;background:var(--primary);color:#fff;font-size:14px;font-weight:600;cursor:pointer}
-      .settings-actions button:hover{filter:brightness(.96)}
-      .settings-actions .btn{display:inline-flex;align-items:center;padding:9px 18px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text-1);font-size:14px;font-weight:500;text-decoration:none;cursor:pointer}
-      .settings-actions .btn:hover{background:var(--surface-2)}
+      .ppa-arm-delete,.ppa-confirm-delete{background:transparent;color:var(--danger);border:1px solid currentColor;border-radius:var(--radius-md);padding:8px 12px;cursor:pointer}
       .ppa-icon-row{display:flex;gap:8px;align-items:center}
       .ppa-icon-row input{flex:1}
       .ppa-icon-btn,.ppa-icon-clear{padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-sm);background:var(--surface);cursor:pointer;font-size:13px;color:var(--text-1)}
-      .ppa-icon-btn:hover,.ppa-icon-clear:hover{background:var(--surface-2)}
-      .ppa-icon-clear{color:#d14343;border-color:currentColor}
+      .ppa-icon-btn:hover,.ppa-icon-clear:hover{background:var(--surface-hover)}
+      .ppa-icon-clear{color:var(--danger);border-color:currentColor}
       .ppa-icon-modal{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:center}
       .ppa-icon-modal.is-open{display:flex}
       .ppa-icon-mask{position:absolute;inset:0;background:rgba(15,23,42,.35)}
-      .ppa-icon-modal-box{position:relative;width:min(760px,92vw);max-height:80vh;background:var(--surface);border-radius:14px;box-shadow:0 20px 50px rgba(15,23,42,.2);display:flex;flex-direction:column;overflow:hidden}
+      .ppa-icon-modal-box{position:relative;width:min(760px,92vw);max-height:80vh;background:var(--surface);border-radius:var(--radius-lg);box-shadow:var(--shadow-pop);display:flex;flex-direction:column;overflow:hidden}
       .ppa-icon-modal-head{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
-      .ppa-icon-search{flex:1;padding:9px 12px;border:1px solid var(--border);border-radius:8px;font-size:14px;background:var(--surface);color:var(--text-1)}
+      .ppa-icon-search{flex:1;padding:4px 11px;border:1px solid var(--border);border-radius:var(--radius-md);font-size:14px;background:var(--surface);color:var(--text-1)}
       .ppa-icon-close{width:32px;height:32px;border:none;background:transparent;cursor:pointer;font-size:18px;color:var(--text-2);border-radius:6px}
-      .ppa-icon-close:hover{background:var(--surface-2);color:var(--text-1)}
+      .ppa-icon-close:hover{background:var(--surface-hover);color:var(--text-1)}
       .ppa-icon-body{flex:1;overflow:auto;padding:6px 6px 10px}
       .ppa-icon-group{padding:6px 6px 4px}
       .ppa-icon-group.is-empty{display:none}
       .ppa-icon-group-title{font-size:11px;color:var(--text-3);padding:4px 8px 6px;letter-spacing:.5px;text-transform:uppercase;font-weight:600}
       .ppa-icon-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:0}
-      .ppa-icon-cell{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border:1px solid transparent;border-radius:8px;background:transparent;cursor:pointer;color:var(--text-2);font-size:11px}
+      .ppa-icon-cell{display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border:1px solid transparent;border-radius:var(--radius-md);background:transparent;cursor:pointer;color:var(--text-2);font-size:11px}
       .ppa-icon-cell.is-hidden{display:none}
-      .ppa-icon-cell:hover{background:var(--surface-2);color:var(--text-1)}
+      .ppa-icon-cell:hover{background:var(--surface-hover);color:var(--text-1)}
       .ppa-icon-cell.active{background:var(--primary-soft);color:var(--primary);border-color:var(--primary)}
       .ppa-icon-cell i{width:22px;height:22px}
       .ppa-icon-cell span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

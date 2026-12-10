@@ -40,6 +40,7 @@ async function main() {
   app.use(express.urlencoded({ extended: false }));
   app.use(attachCurrentUser);
   app.use('/portal-static', express.static(path.join(__dirname, 'public'), { fallthrough: false }));
+  app.use('/brand', express.static(path.join(__dirname, 'public', 'brand'), { maxAge: '7d' }));
 
   app.use(authRoutes);
   app.use('/api/v1', apiRoutes);

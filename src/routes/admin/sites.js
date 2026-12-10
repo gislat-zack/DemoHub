@@ -6,7 +6,7 @@ const config = require('../../config');
 const {
   getSite,
   moveSiteToFolder,
-  deleteSite,
+  trashSites,
   updateAccessDays,
   getVisitStats
 } = require('../../services/siteStore');
@@ -16,10 +16,9 @@ const {
   deleteFolder
 } = require('../../services/folderStore');
 const { upload, handleUploadedFile, handleFolderUpload } = require('../../services/uploadService');
-const { removeDir, assertInside } = require('../../services/fileUtils');
+const { assertInside } = require('../../services/fileUtils');
 const { createDownloadJob, getDownloadJob, publicJob } = require('../../services/downloadJobs');
-const { getDirectoryTree } = require('../../services/dirTree');
-const { listVersions, listAllVersionDirs } = require('../../services/siteVersionStore');
+const { listVersions } = require('../../services/siteVersionStore');
 const { rollbackSite } = require('../../services/publishService');
 const publishers = require('../../services/publishers');
 const publishTargets = require('../../services/publishTargets');
@@ -113,13 +112,7 @@ router.post('/admin/folders', requireCsrf, (req, res) => {
 router.post('/admin/folders/:id/delete', requireCsrf, (req, res) => {
   try {
     deleteFolder(req.params.id);
-    const view = currentView(req);
-    // In files view, go back to "all" since the folder was deleted
-    if (view === 'files') {
-      res.redirect(adminRedirect({ view: 'files', folderDeleted: '1' }));
-    } else {
-      res.redirect(adminRedirect({ view, folderDeleted: '1' }));
-    }
+    res.redirect(adminRedirect({ view: 'sites', folderDeleted: '1' }));
   } catch (error) {
     redirectWithError(res, error);
   }
@@ -129,9 +122,9 @@ router.post('/admin/folders/:id/rename', requireCsrf, (req, res) => {
   try {
     const returnFolder = req.body.returnFolder || '';
     updateFolder(req.params.id, { name: req.body.name });
-    res.redirect(adminRedirect({ view: 'files', folder: returnFolder, renamed: '1' }));
+    res.redirect(adminRedirect({ view: 'sites', folder: returnFolder, renamed: '1' }));
   } catch (error) {
-    redirectWithError(res, error, req.body.returnFolder || '', 'files');
+    redirectWithError(res, error, req.body.returnFolder || '', 'sites');
   }
 });
 
@@ -203,7 +196,7 @@ router.post('/admin/sites/:id/move', requireCsrf, (req, res) => {
   }
 });
 
-router.post('/admin/sites/:id/delete', requireCsrf, async (req, res) => {
+router.post('/admin/sites/:id/delete', requireCsrf, (req, res) => {
   const folder = currentFolderQuery(req);
   const view = currentView(req);
   const site = getSite(req.params.id);
@@ -213,15 +206,43 @@ router.post('/admin/sites/:id/delete', requireCsrf, async (req, res) => {
   }
 
   try {
-    const dirs = new Set(listAllVersionDirs(site.id).map((item) => item.rootPath));
-    dirs.add(site.rootPath);
-    for (const dir of dirs) {
-      assertInside(config.sitesDir, dir);
+    trashSites([site.id], req.currentUser.id);
+    res.redirect(adminRedirect({ view, folder, deleted: '1' }));
+  } catch (error) {
+    redirectWithError(res, error, folder, view);
+  }
+});
+
+function collectSiteIds(value) {
+  const raw = Array.isArray(value) ? value : (value ? [value] : []);
+  return [...new Set(raw.map((id) => String(id).trim()).filter(Boolean))].slice(0, 500);
+}
+
+router.post('/admin/sites/bulk-move', requireCsrf, (req, res) => {
+  const folder = currentFolderQuery(req);
+  const view = currentView(req);
+  try {
+    const folderId = validateFolderId(req.body.folderId);
+    const ids = collectSiteIds(req.body.ids);
+    if (!ids.length) throw new Error('请先选择站点');
+    for (const id of ids) {
+      if (getSite(id)) moveSiteToFolder(id, folderId);
     }
-    for (const dir of dirs) {
-      await removeDir(dir);
-    }
-    deleteSite(site.id);
+    res.redirect(adminRedirect({ view, folder: folder || folderId || 'ungrouped', moved: '1' }));
+  } catch (error) {
+    redirectWithError(res, error, folder, view);
+  }
+});
+
+router.post('/admin/sites/bulk-delete', requireCsrf, (req, res) => {
+  const folder = currentFolderQuery(req);
+  const view = currentView(req);
+  try {
+    const ids = collectSiteIds(req.body.ids);
+    if (!ids.length) throw new Error('请先选择站点');
+    const sites = ids.map((id) => getSite(id)).filter(Boolean);
+    if (!sites.length) throw new Error('所选站点不存在或已删除');
+    trashSites(sites.map((site) => site.id), req.currentUser.id);
     res.redirect(adminRedirect({ view, folder, deleted: '1' }));
   } catch (error) {
     redirectWithError(res, error, folder, view);
@@ -240,20 +261,6 @@ router.post('/admin/sites/:id/access-days', requireCsrf, (req, res) => {
     res.redirect(adminRedirect({ view, folder, updated: '1' }));
   } catch (error) {
     redirectWithError(res, error, folder, view);
-  }
-});
-
-router.get('/admin/sites/:id/tree', requireAuth, requireAdmin, async (req, res) => {
-  try {
-    const site = getSite(req.params.id);
-    if (!site) {
-      return res.status(404).json({ error: '站点不存在' });
-    }
-    assertInside(config.sitesDir, site.rootPath);
-    const tree = await getDirectoryTree(site.rootPath);
-    res.json({ tree });
-  } catch (error) {
-    res.status(500).json({ error: error.message || '读取目录失败' });
   }
 });
 

@@ -40,6 +40,8 @@ module.exports = {
   sitesDir: path.join(dataDir, 'sites'),
   logoDir: path.join(dataDir, 'logo'),
   navIconDir: path.join(dataDir, 'nav-icons'),
+  defaultLogoUrl: '/brand/demohub-wide.png',
+  defaultLogoSmallUrl: '/brand/demohub-small.png',
   maxUploadBytes: 50 * 1024 * 1024,
   maxUploadTotalBytes: 200 * 1024 * 1024,
   zipLimits: {

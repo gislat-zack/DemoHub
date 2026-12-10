@@ -1,6 +1,5 @@
 const crypto = require('crypto');
 const { getDb } = require('../db');
-const { getSite } = require('./siteStore');
 
 function now() {
   return new Date().toISOString();
@@ -122,39 +121,10 @@ function getPageByRoute(portalId, routePath) {
   return row ? normalizePage(row) : null;
 }
 
-function getDefaultPage(portalId) {
-  const db = getDb();
-  const row = db.prepare('SELECT * FROM portal_pages WHERE portal_id = ? AND is_default = 1').get(portalId);
-  if (row) return normalizePage(row);
-  const first = db.prepare('SELECT * FROM portal_pages WHERE portal_id = ? AND parent_id IS NULL ORDER BY sort_order ASC, created_at ASC LIMIT 1').get(portalId);
-  return first ? normalizePage(first) : null;
-}
-
 function listPages(portalId) {
   const db = getDb();
   return db.prepare('SELECT * FROM portal_pages WHERE portal_id = ? ORDER BY parent_id, sort_order ASC, created_at ASC')
     .all(portalId).map(normalizePage);
-}
-
-function buildPageTree(portalId) {
-  const all = listPages(portalId);
-  const byId = new Map(all.map((p) => [p.id, { ...p, children: [] }]));
-  const roots = [];
-  for (const page of all) {
-    const node = byId.get(page.id);
-    if (page.parentId && byId.has(page.parentId)) {
-      byId.get(page.parentId).children.push(node);
-    } else {
-      roots.push(node);
-    }
-  }
-  return roots;
-}
-
-function getSiteInfo(page) {
-  const site = getSite(page.siteId);
-  if (!site) return null;
-  return { id: site.id, originalName: site.originalName, rootPath: site.rootPath, entryFile: site.entryFile, kind: site.kind };
 }
 
 function updatePage(id, fields) {
@@ -265,16 +235,11 @@ module.exports = {
   deletePortal,
   createPage,
   getPage,
-  getPageByRoute,
-  getDefaultPage,
   listPages,
-  buildPageTree,
-  getSiteInfo,
   updatePage,
   deletePage,
   reorderPages,
   validateSlug,
-  validateRoutePath,
   resolveRoutePath,
   validateExternalUrl
 };

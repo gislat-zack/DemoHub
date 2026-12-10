@@ -7,11 +7,10 @@ const {
   listSites,
   getSite,
   getSiteByExternalId,
-  deleteSite
+  trashSites
 } = require('../services/siteStore');
-const { listVersions, listAllVersionDirs } = require('../services/siteVersionStore');
+const { listVersions } = require('../services/siteVersionStore');
 const { updateSiteFromUpload, rollbackSite, httpError } = require('../services/publishService');
-const { removeDir, assertInside } = require('../services/fileUtils');
 const { getSiteUrl, getSiteBase } = require('../services/siteUrl');
 const { requireApiToken, requireScope, apiError } = require('../middleware/apiAuth');
 const { logAudit } = require('../services/apiTokenStore');
@@ -283,7 +282,7 @@ router.put('/sites/:id', requireApiToken, requireScope('sites:write'), (req, res
   });
 });
 
-router.delete('/sites/:id', requireApiToken, requireScope('sites:delete'), async (req, res) => {
+router.delete('/sites/:id', requireApiToken, requireScope('sites:delete'), (req, res) => {
   const site = getSite(req.params.id);
   if (!site) {
     apiError(res, 404, 'NOT_FOUND', '站点不存在');
@@ -291,15 +290,7 @@ router.delete('/sites/:id', requireApiToken, requireScope('sites:delete'), async
   }
 
   try {
-    const dirs = new Set(listAllVersionDirs(site.id).map((item) => item.rootPath));
-    dirs.add(site.rootPath);
-    for (const dir of dirs) {
-      assertInside(config.sitesDir, dir);
-    }
-    for (const dir of dirs) {
-      await removeDir(dir);
-    }
-    deleteSite(site.id);
+    trashSites([site.id]);
 
     logAudit({
       tokenId: req.apiToken.id,

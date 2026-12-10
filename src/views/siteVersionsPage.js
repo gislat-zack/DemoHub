@@ -98,7 +98,7 @@ function siteVersionsPage({ site, versions = [], query = {}, currentUser, csrfTo
           <div class="page-desc">${escapeHtml(site.originalName)} · 当前 v${escapeHtml(site.currentVersion)} · ${escapeHtml(typeLabel(site.kind))}</div>
         </div>
         <div class="head-actions">
-          <a class="btn" href="/admin?view=sites">返回网站管理</a>
+          <a class="btn" href="/admin?view=sites">返回站点管理</a>
         </div>
       </div>
 

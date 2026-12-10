@@ -241,7 +241,6 @@ async function extractZip(zipPath, destDir, limits, options = {}) {
 }
 
 module.exports = {
-  BLOCKED_EXTENSIONS,
   extractZip,
   normalizeEntryName,
   chooseEntryFile,

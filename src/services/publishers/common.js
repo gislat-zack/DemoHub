@@ -122,8 +122,6 @@ module.exports = {
   buildEntries,
   relativePath,
   readEntry,
-  getPrefix,
   getSiteRemoteName,
-  sanitizeName,
   contentTypeFor
 };

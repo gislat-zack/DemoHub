@@ -187,22 +187,6 @@ async function createLink({ groupId, name, url, icon }) {
   return link;
 }
 
-function listLinks(groupId) {
-  if (!groupId) {
-    return getDb().prepare(`
-      SELECT id, group_id AS groupId, name, url, icon, sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
-      FROM nav_links
-      ORDER BY sort_order ASC, created_at ASC
-    `).all();
-  }
-  return getDb().prepare(`
-    SELECT id, group_id AS groupId, name, url, icon, sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
-    FROM nav_links
-    WHERE group_id = ?
-    ORDER BY sort_order ASC, created_at ASC
-  `).all(groupId);
-}
-
 function listAllLinksWithGroups() {
   return getDb().prepare(`
     SELECT
@@ -292,14 +276,11 @@ function reorderLinks(orderedIds) {
 module.exports = {
   createGroup,
   listGroups,
-  getGroup,
   updateGroup,
   deleteGroup,
   reorderGroups,
   createLink,
-  listLinks,
   listAllLinksWithGroups,
-  getLink,
   updateLink,
   deleteLink,
   reorderLinks,

@@ -135,7 +135,7 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
     }
 
     try {
-      const section = ['basic', 'logo', 'login', 'theme', 'register', 'share', 'netlify', 'vercel', 'cloudflare', 'github', 'update'].includes(req.body.section) ? req.body.section : 'basic';
+      const section = ['basic', 'logo', 'login', 'theme', 'register', 'share', 'trash', 'netlify', 'vercel', 'cloudflare', 'github', 'update'].includes(req.body.section) ? req.body.section : 'basic';
       const publishSections = ['netlify', 'vercel', 'cloudflare', 'github'];
       const back = (extra = {}) => {
         const tab = publishSections.includes(section) ? 'publish' : section;
@@ -185,6 +185,12 @@ router.post('/admin/settings', requireAdmin, (req, res) => {
       } else if (section === 'share') {
         updates.public_base_url = normalizeShareBase(req.body.publicBaseUrl);
         updates.public_sites_base_url = normalizeShareBase(req.body.publicSitesBaseUrl);
+      } else if (section === 'trash') {
+        const days = Number(req.body.trashRetentionDays);
+        if (!Number.isInteger(days) || days < 0 || days > 3650) {
+          throw new Error('回收站自动清理天数需为 0-3650 的整数');
+        }
+        updates.trash_retention_days = String(days);
       } else if (section === 'netlify') {
         updates.netlify_site_prefix = (req.body.netlifySitePrefix || 'demohub').trim().slice(0, 40) || 'demohub';
         if (req.body.netlifyTokenClear === '1') {

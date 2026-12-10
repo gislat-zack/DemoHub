@@ -1,5 +1,6 @@
 const Database = require('./db/driver');
 const config = require('./config');
+const path = require('path');
 const { ensureDir } = require('./services/fileUtils');
 const { siteKindCheck } = require('./services/fileTypes');
 
@@ -506,6 +507,42 @@ function runMigrations() {
       DROP TABLE IF EXISTS netlify_sites;
     `);
   });
+
+  applyMigration(20, () => {
+    if (!hasColumn('sites', 'deleted_at')) {
+      db.exec('ALTER TABLE sites ADD COLUMN deleted_at TEXT');
+    }
+    if (!hasColumn('sites', 'deleted_by')) {
+      db.exec('ALTER TABLE sites ADD COLUMN deleted_by TEXT');
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_sites_deleted_at ON sites(deleted_at)');
+  });
+}
+
+// 站点目录随数据目录迁移后，修正数据库里遗留的旧绝对路径
+function currentSitesPath(storedPath) {
+  const normalized = String(storedPath || '').replace(/\\/g, '/');
+  const marker = '/sites/';
+  const index = normalized.lastIndexOf(marker);
+  if (index === -1) return null;
+  const segments = normalized.slice(index + marker.length).split('/');
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return null;
+  const target = path.resolve(path.join(config.sitesDir, ...segments));
+  return target === path.resolve(storedPath) ? null : target;
+}
+
+function repairStoredPaths() {
+  const updateSite = db.prepare('UPDATE sites SET root_path = ? WHERE id = ?');
+  for (const row of db.prepare('SELECT id, root_path FROM sites').all()) {
+    const next = currentSitesPath(row.root_path);
+    if (next) updateSite.run(next, row.id);
+  }
+
+  const updateVersion = db.prepare('UPDATE site_versions SET root_path = ? WHERE id = ?');
+  for (const row of db.prepare('SELECT id, root_path FROM site_versions').all()) {
+    const next = currentSitesPath(row.root_path);
+    if (next) updateVersion.run(next, row.id);
+  }
 }
 
 async function initDb() {
@@ -519,6 +556,7 @@ async function initDb() {
   db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
   runMigrations();
+  repairStoredPaths();
 
   return db;
 }

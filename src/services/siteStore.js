@@ -57,6 +57,11 @@ function buildSiteQuery(options = {}) {
     conditions.push('sites.external_id = ?');
     params.push(options.externalId);
   }
+  if (options.trashed) {
+    conditions.push('sites.deleted_at IS NOT NULL');
+  } else if (!options.includeDeleted) {
+    conditions.push('sites.deleted_at IS NULL');
+  }
 
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
   let pagination = '';
@@ -68,6 +73,7 @@ function buildSiteQuery(options = {}) {
       params.push(Number(options.offset));
     }
   }
+  const orderBy = options.trashed ? 'sites.deleted_at DESC' : 'sites.created_at DESC';
 
   return {
     sql: `
@@ -87,12 +93,14 @@ function buildSiteQuery(options = {}) {
         sites.external_id AS externalId,
         sites.source,
         sites.current_version AS currentVersion,
+        sites.deleted_at AS deletedAt,
+        sites.deleted_by AS deletedBy,
         sites.created_at AS createdAt,
         sites.updated_at AS updatedAt
       FROM sites
       LEFT JOIN folders ON folders.id = sites.folder_id
       ${where}
-      ORDER BY sites.created_at DESC
+      ORDER BY ${orderBy}
       ${pagination}
     `,
     params
@@ -105,14 +113,22 @@ function listSites(options = {}) {
 }
 
 function countSites() {
-  return getDb().prepare('SELECT COUNT(*) AS count FROM sites').get().count;
+  return getDb().prepare('SELECT COUNT(*) AS count FROM sites WHERE deleted_at IS NULL').get().count;
 }
 
 function countUngroupedSites() {
-  return getDb().prepare('SELECT COUNT(*) AS count FROM sites WHERE folder_id IS NULL').get().count;
+  return getDb().prepare('SELECT COUNT(*) AS count FROM sites WHERE folder_id IS NULL AND deleted_at IS NULL').get().count;
 }
 
-function getSite(id) {
+function listTrashedSites() {
+  return listSites({ trashed: true });
+}
+
+function countTrashedSites() {
+  return getDb().prepare('SELECT COUNT(*) AS count FROM sites WHERE deleted_at IS NOT NULL').get().count;
+}
+
+function getSite(id, options = {}) {
   const site = getDb().prepare(`
     SELECT
       sites.id,
@@ -130,14 +146,20 @@ function getSite(id) {
       sites.external_id AS externalId,
       sites.source,
       sites.current_version AS currentVersion,
+      sites.deleted_at AS deletedAt,
+      sites.deleted_by AS deletedBy,
       sites.created_at AS createdAt,
       sites.updated_at AS updatedAt
     FROM sites
     LEFT JOIN folders ON folders.id = sites.folder_id
-    WHERE sites.id = ?
+    WHERE sites.id = ?${options.includeDeleted ? '' : ' AND sites.deleted_at IS NULL'}
   `).get(id);
 
   return normalizeSite(site);
+}
+
+function getSiteIncludingDeleted(id) {
+  return getSite(id, { includeDeleted: true });
 }
 
 function moveSiteToFolder(siteId, folderId) {
@@ -181,6 +203,37 @@ function deleteSite(id) {
   return getDb().prepare('DELETE FROM sites WHERE id = ?').run(id);
 }
 
+function trashSites(ids, deletedBy = null) {
+  const now = nowIso();
+  const stmt = getDb().prepare(`
+    UPDATE sites
+    SET deleted_at = ?, deleted_by = ?, updated_at = ?
+    WHERE id = ? AND deleted_at IS NULL
+  `);
+  const run = getDb().transaction(() => {
+    for (const id of ids) stmt.run(now, deletedBy, now, id);
+  });
+  run();
+}
+
+function restoreSites(ids) {
+  const now = nowIso();
+  const stmt = getDb().prepare(`
+    UPDATE sites
+    SET deleted_at = NULL, deleted_by = NULL, updated_at = ?
+    WHERE id = ? AND deleted_at IS NOT NULL
+  `);
+  const run = getDb().transaction(() => {
+    for (const id of ids) stmt.run(now, id);
+  });
+  run();
+  getDb().prepare(`
+    UPDATE sites SET folder_id = NULL
+    WHERE deleted_at IS NULL AND folder_id IS NOT NULL
+      AND folder_id NOT IN (SELECT id FROM folders)
+  `).run();
+}
+
 function incrementVisitCount(siteId) {
   const now = nowIso();
   getDb().prepare('UPDATE sites SET visit_count = visit_count + 1, last_visited_at = ? WHERE id = ?')
@@ -206,7 +259,7 @@ function getVisitStats() {
   const dailyUploads = db.prepare(`
     SELECT date(created_at) AS day, COUNT(*) AS count
     FROM sites
-    WHERE created_at >= date('now', '-30 days')
+    WHERE created_at >= date('now', '-30 days') AND deleted_at IS NULL
     GROUP BY date(created_at)
     ORDER BY day ASC
   `).all();
@@ -226,7 +279,7 @@ function getVisitStats() {
   const visitRank = db.prepare(`
     SELECT original_name AS name, visit_count AS visitCount
     FROM sites
-    WHERE visit_count > 0
+    WHERE visit_count > 0 AND deleted_at IS NULL
     ORDER BY visit_count DESC
     LIMIT 10
   `).all().map((row) => ({
@@ -238,6 +291,7 @@ function getVisitStats() {
   const typeDistribution = db.prepare(`
     SELECT kind, COUNT(*) AS count
     FROM sites
+    WHERE deleted_at IS NULL
     GROUP BY kind
   `).all();
 
@@ -245,7 +299,7 @@ function getVisitStats() {
   const storageTop = db.prepare(`
     SELECT original_name AS name, size_bytes AS sizeBytes
     FROM sites
-    WHERE size_bytes > 0
+    WHERE size_bytes > 0 AND deleted_at IS NULL
     ORDER BY size_bytes DESC
     LIMIT 10
   `).all().map((row) => ({
@@ -259,13 +313,18 @@ function getVisitStats() {
 module.exports = {
   createSite,
   listSites,
+  listTrashedSites,
   countSites,
   countUngroupedSites,
+  countTrashedSites,
   getSite,
+  getSiteIncludingDeleted,
   moveSiteToFolder,
   updateSiteContent,
   getSiteByExternalId,
   deleteSite,
+  trashSites,
+  restoreSites,
   incrementVisitCount,
   updateAccessDays,
   logVisit,

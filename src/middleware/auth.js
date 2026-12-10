@@ -64,10 +64,8 @@ function requireCsrf(req, res, next) {
 }
 
 module.exports = {
-  parseCookies,
   setSessionCookie,
   clearSessionCookie,
-  getSessionToken,
   attachCurrentUser,
   requireAuth,
   requireAdmin,

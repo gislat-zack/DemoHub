@@ -114,7 +114,7 @@ function renderUploadModal({ folders, selectedFolder = '', returnFolder = '', cs
             if (kind === 'asset') {
               entrySelect.disabled = true;
               entrySelect.innerHTML = '<option value="">直接预览</option>';
-              setHint('图片、SVG 和 PDF 上传后可在文件管理中预览。');
+              setHint('图片、SVG 和 PDF 上传后可在站点管理中预览。');
               return;
             }
             if (kind === 'mhtml') {
@@ -291,6 +291,48 @@ function renderUploadModal({ folders, selectedFolder = '', returnFolder = '', cs
           modeFile.addEventListener('click', function () { setMode('file'); });
           modeFolder.addEventListener('click', function () { setMode('folder'); });
 
+          function draggingFiles(event) {
+            var types = event.dataTransfer && event.dataTransfer.types;
+            if (!types) return false;
+            return Array.prototype.indexOf.call(types, 'Files') >= 0;
+          }
+
+          function handleDroppedTransfer(transfer) {
+            if (!transfer) return;
+            var entries = [];
+            if (transfer.items) {
+              Array.prototype.forEach.call(transfer.items, function (item) {
+                var entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
+                if (entry) entries.push(entry);
+              });
+            }
+            var directory = entries.filter(function (entry) { return entry.isDirectory; })[0];
+            if (directory) {
+              setMode('folder');
+              collectEntry(directory).then(function (items) {
+                useFolder(items, directory.name);
+              }).catch(function () {
+                selectedFileName.textContent = '读取文件夹失败';
+              });
+              return;
+            }
+            var files = Array.prototype.slice.call(transfer.files || []);
+            if (!files.length) return;
+            if (files.length === 1) {
+              setMode('file');
+              var carrier = new DataTransfer();
+              carrier.items.add(files[0]);
+              fileInput.files = carrier.files;
+              useSingleFile(files[0]);
+              return;
+            }
+            setMode('folder');
+            var relative = files[0].webkitRelativePath || '';
+            useFolder(files.map(function (file) {
+              return { file: file, relativePath: stripRoot(file.webkitRelativePath || file.name) };
+            }), relative ? String(relative).split('/')[0] : '拖入的文件');
+          }
+
           ['dragenter', 'dragover'].forEach(function (eventName) {
             dropZone.addEventListener(eventName, function (event) {
               event.preventDefault();
@@ -308,32 +350,9 @@ function renderUploadModal({ folders, selectedFolder = '', returnFolder = '', cs
           });
 
           dropZone.addEventListener('drop', function (event) {
-            var transfer = event.dataTransfer;
-            if (!transfer) return;
-            var entries = [];
-            if (transfer.items) {
-              Array.prototype.forEach.call(transfer.items, function (item) {
-                var entry = item.webkitGetAsEntry && item.webkitGetAsEntry();
-                if (entry) entries.push(entry);
-              });
-            }
-            if (entries.some(function (entry) { return entry.isDirectory; })) {
-              setMode('folder');
-              var directory = entries.filter(function (entry) { return entry.isDirectory; })[0];
-              collectEntry(directory).then(function (items) {
-                useFolder(items, directory.name);
-              }).catch(function () {
-                selectedFileName.textContent = '读取文件夹失败';
-              });
-              return;
-            }
-            if (transfer.files && transfer.files.length) {
-              setMode('file');
-              var carrier = new DataTransfer();
-              carrier.items.add(transfer.files[0]);
-              fileInput.files = carrier.files;
-              useSingleFile(transfer.files[0]);
-            }
+            event.preventDefault();
+            event.stopPropagation();
+            handleDroppedTransfer(event.dataTransfer);
           });
 
           fileInput.addEventListener('change', function () {
@@ -378,6 +397,31 @@ function renderUploadModal({ folders, selectedFolder = '', returnFolder = '', cs
             }
           });
           if (modal && modal.getAttribute('data-open') === '1') openUpload();
+
+          if (modal) {
+            modal.addEventListener('dragover', function (event) {
+              if (!draggingFiles(event)) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+              dropZone.classList.add('is-dragover');
+            });
+            modal.addEventListener('dragleave', function (event) {
+              if (event.relatedTarget && modal.contains(event.relatedTarget)) return;
+              dropZone.classList.remove('is-dragover');
+            });
+            modal.addEventListener('drop', function (event) {
+              if (!draggingFiles(event)) return;
+              event.preventDefault();
+              dropZone.classList.remove('is-dragover');
+              handleDroppedTransfer(event.dataTransfer);
+            });
+          }
+
+          // 供页面级拖拽入口复用：打开上传弹窗并载入拖入的文件/文件夹
+          window.uploadDroppedItems = function (transfer) {
+            openUpload();
+            handleDroppedTransfer(transfer);
+          };
 
           form.addEventListener('submit', function (event) {
             if (mode !== 'folder') return;

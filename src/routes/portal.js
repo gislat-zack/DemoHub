@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const portalStore = require('../services/portalStore');
 const settingsStore = require('../services/settingsStore');
+const config = require('../config');
 const { getDb } = require('../db');
 const { getSiteUrl } = require('../services/siteUrl');
 const { escapeHtml } = require('../views/html');
@@ -29,8 +30,8 @@ function portalThemeClass(theme) {
 function resolvePortalLogo(portal) {
   if (portal.logoUrl) return portal.logoUrl;
   const settings = settingsStore.getAll();
-  const large = settings.logo_url || '';
-  const small = settings.logo_small_url || '';
+  const large = settings.logo_url || config.defaultLogoUrl;
+  const small = settings.logo_small_url || config.defaultLogoSmallUrl;
   if (settings.logo_display !== 'small' && large) return large;
   return small || large || '';
 }
@@ -286,7 +287,7 @@ function wrapInPortalShell(portal, page, menuTreeHtml, frameSrc, currentUser, co
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(page.title)} - ${escapeHtml(portal.name)}</title>
-  <link rel="stylesheet" href="/portal-static/portal.css?v=20261106-mark">
+  <link rel="stylesheet" href="/portal-static/portal.css?v=20261209-cleanup">
 </head>
 <body class="${portalThemeClass(portal.theme)} portal-layout-${portal.layout}">
   ${shell}
@@ -338,7 +339,7 @@ function buildEmptyPortal(portal, currentUser, csrfToken = '') {
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(portal.name)}</title>
-  <link rel="stylesheet" href="/portal-static/portal.css?v=20261106-mark">
+  <link rel="stylesheet" href="/portal-static/portal.css?v=20261209-cleanup">
 </head>
 <body class="${portalThemeClass(portal.theme)} portal-layout-${portal.layout}">${shell}</body>
 ${lucideBootstrapTag()}
@@ -360,7 +361,7 @@ function buildPortalLoginHtml(portal, csrfToken, error, next) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>登录 - ${escapeHtml(portal.name)}</title>
-  <link rel="stylesheet" href="/portal-static/portal.css?v=20261106-mark">
+  <link rel="stylesheet" href="/portal-static/portal.css?v=20261209-cleanup">
 </head>
 <body class="${portalThemeClass(portal.theme)} portal-login-body">
   <div class="portal-login-wrap">
@@ -442,7 +443,12 @@ function proxyPage(req, res) {
   }
 
   const rest = String(req.params[0] || '').replace(/^\/+|\/+$/g, '');
-  const pages = portalStore.listPages(portal.id);
+  const db = getDb();
+  const trashedSiteIds = new Set(
+    db.prepare('SELECT id FROM sites WHERE deleted_at IS NOT NULL').all().map((row) => row.id)
+  );
+  const pages = portalStore.listPages(portal.id)
+    .filter((page) => page.linkType !== 'site' || !page.siteId || !trashedSiteIds.has(page.siteId));
   const matched = matchPage(pages, rest);
   if (!matched) {
     if (!rest) return res.send(buildEmptyPortal(portal, req.currentUser, getCsrfToken(req)));
@@ -462,8 +468,7 @@ function proxyPage(req, res) {
     const embed = `<div class="portal-ext-bar">若页面无法显示，<a href="${escapeHtml(externalUrl)}" target="_blank" rel="noopener noreferrer">在新窗口打开</a></div><iframe class="portal-frame" src="${escapeHtml(externalUrl)}" title="${escapeHtml(page.title)}" referrerpolicy="no-referrer"></iframe>`;
     return res.send(wrapInPortalShell(portal, page, menuTreeHtml, '', req.currentUser, embed, getCsrfToken(req)));
   }
-  const db = getDb();
-  const site = db.prepare('SELECT * FROM sites WHERE id = ?').get(page.siteId);
+  const site = db.prepare('SELECT * FROM sites WHERE id = ? AND deleted_at IS NULL').get(page.siteId);
   if (!site) return res.status(410).send('关联站点已被删除');
   if (site.access_days > 0 && new Date(site.created_at).getTime() + site.access_days * 86400000 < Date.now()) {
     return res.status(410).send('关联站点已过期');

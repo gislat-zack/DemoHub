@@ -1,4 +1,5 @@
 const { getDb } = require('../db');
+const { purgeExpiredTrash } = require('./trashService');
 
 const INTERVAL_MS = 6 * 60 * 60 * 1000;
 const VISIT_RETENTION_DAYS = 180;
@@ -19,6 +20,13 @@ function cleanupOnce() {
   } catch (error) {
     console.error('清理历史访问记录失败：', error.message);
   }
+  purgeExpiredTrash()
+    .then((count) => {
+      if (count) console.log(`[DemoHub] 已自动清理回收站 ${count} 个文件`);
+    })
+    .catch((error) => {
+      console.error('自动清理回收站失败：', error.message);
+    });
 }
 
 function startMaintenance() {
@@ -29,6 +37,5 @@ function startMaintenance() {
 }
 
 module.exports = {
-  startMaintenance,
-  cleanupOnce
+  startMaintenance
 };

@@ -36,6 +36,5 @@ function startSiteServer() {
 }
 
 module.exports = {
-  createSiteApp,
   startSiteServer
 };

@@ -105,7 +105,7 @@ function usersPage({ users, query, currentUser, csrfToken, settings, dataSize, d
         </div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th style="width:26%">用户</th><th>角色</th><th>状态</th><th>注册时间</th><th style="text-align:right">操作</th></tr></thead>
+            <thead><tr><th style="width:26%">用户</th><th>角色</th><th>状态</th><th>注册时间</th><th>操作</th></tr></thead>
             <tbody>${rows || '<tr><td colspan="5" class="empty-cell">暂无用户。</td></tr>'}</tbody>
           </table>
         </div>

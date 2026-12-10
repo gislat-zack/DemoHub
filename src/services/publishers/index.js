@@ -19,12 +19,13 @@ function listProviders() {
   return providers.map((provider) => ({
     id: provider.id,
     label: provider.label,
-    icon: provider.icon
+    icon: provider.icon,
+    configured: provider.isConfigured()
   }));
 }
 
 function listConfigured() {
-  return listProviders().filter((provider) => byId.get(provider.id).isConfigured());
+  return listProviders().filter((provider) => provider.configured);
 }
 
 function isConfigured(id) {

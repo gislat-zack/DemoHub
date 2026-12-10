@@ -38,14 +38,6 @@ function createFolder({ name, description = '' }) {
   return folder;
 }
 
-function listFolders() {
-  return getDb().prepare(`
-    SELECT id, name, description, created_at AS createdAt, updated_at AS updatedAt
-    FROM folders
-    ORDER BY name COLLATE NOCASE ASC
-  `).all();
-}
-
 function listFoldersWithCounts() {
   return getDb().prepare(`
     SELECT
@@ -56,7 +48,7 @@ function listFoldersWithCounts() {
       folders.updated_at AS updatedAt,
       COUNT(sites.id) AS siteCount
     FROM folders
-    LEFT JOIN sites ON sites.folder_id = folders.id
+    LEFT JOIN sites ON sites.folder_id = folders.id AND sites.deleted_at IS NULL
     GROUP BY folders.id
     ORDER BY folders.name COLLATE NOCASE ASC
   `).all();
@@ -112,7 +104,6 @@ function folderExists(id) {
 
 module.exports = {
   createFolder,
-  listFolders,
   listFoldersWithCounts,
   getFolder,
   updateFolder,

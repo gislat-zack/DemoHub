@@ -385,6 +385,5 @@ module.exports = {
   checkForUpdate,
   startApplyJob,
   getApplyJob,
-  getPublicSettings,
-  readState
+  getPublicSettings
 };

@@ -1,5 +1,6 @@
 const { escapeHtml } = require('./html');
 const { iconFile } = require('../services/fileTypes');
+const config = require('../config');
 
 function formatBytes(bytes) {
   if (!bytes) return '0 B';
@@ -24,15 +25,13 @@ const ICONS = {
   download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v14M6 11l6 6 6-6"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>',
   logout: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>',
   globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-  moon: '<svg class="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
-  sun: '<svg class="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
   internalLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><circle cx="6.5" cy="6.5" r=".6" fill="currentColor" stroke="none"/><circle cx="9" cy="6.5" r=".6" fill="currentColor" stroke="none"/></svg>',
   externalLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 10 14"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>',
   netlify: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.49 19.04h-.23L5.13 17.9v-.23l1.73-1.71h1.2l.15.15v1.2L6.5 19.04ZM5.13 6.31V6.1l1.13-1.13h.23L8.2 6.68v1.2l-.15.15h-1.2zm9.96 9.09h-1.65l-.14-.13v-3.83c0-.68-.27-1.2-1.1-1.23c-.42 0-.9 0-1.43.02l-.07.08v4.96l-.14.14H8.9l-.13-.14V8.73l.13-.14h3.7a2.6 2.6 0 0 1 2.61 2.6v4.08l-.13.14Zm-8.37-2.44H.14L0 12.82v-1.64l.14-.14h6.58l.14.14v1.64zm17.14 0h-6.58l-.14-.14v-1.64l.14-.14h6.58l.14.14v1.64zM11.05 6.55V1.64l.14-.14h1.65l.14.14v4.9l-.14.14h-1.65zm0 15.81v-4.9l.14-.14h1.65l.14.13v4.91l-.14.14h-1.65z"/></svg>',
-  vercel: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2 23 21H1L12 2z"/></svg>',
+  vercel: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.5 4h5L12 15.2 15.5 4h5L12 22z"/></svg>',
   cloudflare: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 19H7.2a4.7 4.7 0 0 1-.9-9.3 6.4 6.4 0 0 1 12.2 1.1A4.2 4.2 0 0 1 17.6 19z"/></svg>',
-  github: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.73.5.5 5.73.5 12c0 5.08 3.29 9.38 7.86 10.9.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 2.9-.39c.98 0 1.97.13 2.9.39 2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A10.52 10.52 0 0 0 23.5 12C23.5 5.73 18.27.5 12 .5z"/></svg>',
+  github: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>',
   nav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
   portal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="4" rx="1"/><rect x="3" y="17" width="18" height="4" rx="1"/><path d="M5 9v8M12 9v8M19 9v8"/></svg>',
   site: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
@@ -44,6 +43,12 @@ const ICONS = {
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m4 12 5 5L20 6"/></svg>',
   star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>',
+  chevronLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>',
+  chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
+  key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 8.4-8.4M18 5l2 2M15 8l2 2"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
 };
 
@@ -58,7 +63,7 @@ function navItem({ href, icon, label, active = false, disabled = false }) {
   if (disabled) {
     return `<span class="${cls}" title="暂未启用">${content}</span>`;
   }
-  return `<a class="${cls}" href="${escapeHtml(href)}">${content}</a>`;
+  return `<a class="${cls}" href="${escapeHtml(href)}" title="${escapeHtml(label)}">${content}</a>`;
 }
 
 function renderToast(message, kind = 'success', options = {}) {
@@ -67,13 +72,6 @@ function renderToast(message, kind = 'success', options = {}) {
   const tone = kind === 'error' ? 'is-error' : 'is-success';
   const mark = kind === 'error' ? '!' : '✓';
   return `<div class="app-toast ${tone}" id="pageToast" role="status"><span class="app-toast-icon" aria-hidden="true">${mark}</span><span class="app-toast-text">${body}</span></div>`;
-}
-
-function themeToggleButton() {
-  return `<button class="btn" type="button" id="themeToggle" title="切换深色 / 浅色模式">
-    <span class="theme-icon">${ICONS.moon}${ICONS.sun}</span>
-    <span class="theme-label">深色模式</span>
-  </button>`;
 }
 
 function statCard({ icon = 'site', tone = 'blue', value = '', label = '' }) {
@@ -94,8 +92,8 @@ function renderSidebar({ currentUser, csrfToken, activeNav, settings = {}, dataS
   const avatar = currentUser.username ? currentUser.username.slice(0, 1).toUpperCase() : 'U';
   const siteName = settings.site_name || 'DemoHub';
   const siteSubtitle = settings.site_subtitle == null ? '系统演示环境' : String(settings.site_subtitle);
-  const logoUrl = settings.logo_url || '';
-  const smallLogo = settings.logo_small_url || '';
+  const logoUrl = settings.logo_url || config.defaultLogoUrl;
+  const smallLogo = settings.logo_small_url || config.defaultLogoSmallUrl;
   const useLargeLogo = settings.logo_display !== 'small' && Boolean(logoUrl);
 
   let percent = 0;
@@ -135,8 +133,8 @@ function renderSidebar({ currentUser, csrfToken, activeNav, settings = {}, dataS
       <div class="nav-group">
         <div class="nav-label">站群管理</div>
         ${isAdmin ? navItem({ href: '/admin/portals', icon: 'portal', label: '门户管理', active: activeNav === 'portals' }) : ''}
-        ${navItem({ href: '/admin?view=sites', icon: 'sites', label: '网站管理', active: activeNav === 'sites' })}
-        ${navItem({ href: '/admin?view=files', icon: 'files', label: '文件管理', active: activeNav === 'files' })}
+        ${navItem({ href: '/admin?view=sites', icon: 'sites', label: '站点管理', active: activeNav === 'sites' })}
+        ${navItem({ href: '/admin/trash', icon: 'trash', label: '回收站', active: activeNav === 'trash' })}
       </div>
 
       <div class="nav-group">
@@ -151,15 +149,25 @@ function renderSidebar({ currentUser, csrfToken, activeNav, settings = {}, dataS
       <div class="storage-bar"><div class="storage-fill ${fillClass}" style="width:${percent}%;"></div></div>
       <div class="storage-text">${escapeHtml(storageText)}</div>
       <div class="user-row">
-        <div class="avatar">${escapeHtml(avatar)}</div>
+        <button class="avatar avatar-btn" id="userMenuBtn" type="button" aria-haspopup="menu" aria-expanded="false" title="账号菜单">${escapeHtml(avatar)}</button>
         <div class="user-meta">
           <div class="user-name">${escapeHtml(currentUser.username)}</div>
           <div class="user-role">${escapeHtml(roleLabel)}</div>
         </div>
-        <form method="post" action="/logout" class="logout-form">
-          <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken || '')}">
-          <button type="submit" class="logout-btn" title="退出登录">${ICONS.logout}</button>
-        </form>
+        <button class="nav-collapse-btn" id="navHandle" type="button" title="收起导航" aria-label="收起导航">
+          <span class="handle-arrow handle-arrow-left">${ICONS.chevronLeft}</span>
+          <span class="handle-arrow handle-arrow-right">${ICONS.chevronRight}</span>
+        </button>
+        <div class="user-menu" id="userMenu" role="menu" hidden>
+          <div class="user-menu-head">
+            <div class="user-menu-name">${escapeHtml(currentUser.username)}</div>
+            <div class="user-menu-role">${escapeHtml(roleLabel)}</div>
+          </div>
+          <form method="post" action="/logout">
+            <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken || '')}">
+            <button type="submit" class="user-menu-item" role="menuitem">${ICONS.logout}<span>退出登录</span></button>
+          </form>
+        </div>
       </div>
     </div>
   </aside>`;
@@ -170,8 +178,8 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
   const siteName = settings.site_name || 'DemoHub';
   const siteSubtitle = settings.site_subtitle == null ? '系统演示环境' : String(settings.site_subtitle);
   const pageTitle = `${title} · ${siteName}`;
-  const logoUrl = settings.logo_url || '';
-  const smallLogo = settings.logo_small_url || '';
+  const logoUrl = settings.logo_url || config.defaultLogoUrl;
+  const smallLogo = settings.logo_small_url || config.defaultLogoSmallUrl;
   const useLargeLogo = settings.logo_display !== 'small' && Boolean(logoUrl);
   const loginBg = title === '登录' ? (settings.login_bg_url || '') : '';
   const favicon = smallLogo || logoUrl;
@@ -205,9 +213,10 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
   <meta name="csrf-token" content="${escapeHtml(csrfToken || '')}">
   <title>${escapeHtml(pageTitle)}</title>
   ${favicon ? `<link rel="icon" href="${escapeHtml(favicon)}">` : ''}
-  <link rel="stylesheet" href="/admin-static/admin.css?v=20261208-fm-radius-sm">
+  <link rel="stylesheet" href="/admin-static/admin.css?v=20261209-settings5">
 </head>
 <body>
+  <script>try{if(localStorage.getItem('demohub.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}</script>
   ${shell}
 
   <div class="tree-modal" id="actionModal" style="display:none;">
@@ -349,24 +358,6 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
       copyLink(link.getAttribute('data-copy-url'));
     });
 
-    window.filePreviewType = function (name) {
-      var ext = String(name || '').toLowerCase().split('.').pop();
-      if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'ico', 'bmp', 'svg'].indexOf(ext) >= 0) return 'image';
-      if (ext === 'pdf') return 'pdf';
-      return '';
-    };
-    window.fileTypeIcon = function (name) {
-      var ext = String(name || '').toLowerCase().split('.').pop();
-      var icons = {
-        html: 'html.svg', htm: 'html.svg', zip: 'zip.svg',
-        png: 'png.svg', jpg: 'jpg.svg', jpeg: 'jpg.svg', gif: 'gif.svg', webp: 'webp.svg',
-        ico: 'ico.svg', bmp: 'bmp.svg', svg: 'svg.svg', pdf: 'pdf.svg',
-        mhtml: 'mhtml.svg', mht: 'mhtml.svg', css: 'css.svg', js: 'js.svg',
-        json: 'json.svg', txt: 'txt.svg'
-      };
-      return icons[ext] ? '/admin-static/file-icons/' + icons[ext] : '';
-    };
-
     var previewModal = document.getElementById('previewModal');
     if (previewModal) {
       var previewOverlay = document.getElementById('previewOverlay');
@@ -429,25 +420,43 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
       });
     }
 
-    /* ── Theme toggle ── */
+    /* ── Nav collapse ── */
     var root = document.documentElement;
-    var toggleBtn = document.getElementById('themeToggle');
-    if (toggleBtn) {
-      var label = toggleBtn.querySelector('.theme-label');
-      function syncLabel() {
-        if (label) label.textContent = root.getAttribute('data-theme') === 'dark' ? '浅色模式' : '深色模式';
+    var navHandle = document.getElementById('navHandle');
+    if (navHandle) {
+      function syncNavHandle() {
+        var collapsed = root.classList.contains('nav-collapsed');
+        navHandle.title = collapsed ? '展开导航' : '收起导航';
+        navHandle.setAttribute('aria-label', navHandle.title);
       }
-      syncLabel();
-      toggleBtn.addEventListener('click', function () {
-        var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-        root.setAttribute('data-theme', next);
-        syncLabel();
-        var meta = document.querySelector('meta[name="csrf-token"]');
-        fetch('/admin/theme', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: '_csrf=' + encodeURIComponent(meta ? meta.content : '')
-        }).catch(function () {});
+      syncNavHandle();
+      navHandle.addEventListener('click', function () {
+        root.classList.toggle('nav-collapsed');
+        try {
+          localStorage.setItem('demohub.navCollapsed', root.classList.contains('nav-collapsed') ? '1' : '0');
+        } catch (e) {}
+        syncNavHandle();
+      });
+    }
+
+    /* ── User menu ── */
+    var userMenuBtn = document.getElementById('userMenuBtn');
+    var userMenu = document.getElementById('userMenu');
+    if (userMenuBtn && userMenu) {
+      function setUserMenu(open) {
+        userMenu.hidden = !open;
+        userMenuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      }
+      userMenuBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        setUserMenu(userMenu.hidden);
+      });
+      document.addEventListener('click', function (e) {
+        if (userMenu.hidden) return;
+        if (!userMenu.contains(e.target) && !userMenuBtn.contains(e.target)) setUserMenu(false);
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && !userMenu.hidden) setUserMenu(false);
       });
     }
 
@@ -534,7 +543,6 @@ module.exports = {
   formatBytes,
   iconSvg,
   fileKindIcon,
-  themeToggleButton,
   renderToast,
   statCard
 };

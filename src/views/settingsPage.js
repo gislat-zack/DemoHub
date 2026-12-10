@@ -1,4 +1,5 @@
-const { layout, escapeHtml, renderToast } = require('./layout');
+const { layout, escapeHtml, renderToast, iconSvg } = require('./layout');
+const config = require('../config');
 
 function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskStats, currentDataDir, navGroups = [], apiTokens = [], skillDownloadUrl = '', publish = {}, update = {} }) {
   const siteName = settings.site_name || 'DemoHub';
@@ -9,17 +10,17 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
   const loginBgUrl = settings.login_bg_url || '';
   const theme = settings.theme === 'dark' ? 'dark' : 'light';
   const tabs = [
-    { id: 'basic', label: '基本信息' },
-    { id: 'logo', label: 'Logo' },
-    { id: 'login', label: '登录页' },
-    { id: 'theme', label: '主题' },
-    { id: 'register', label: '用户注册' },
-    { id: 'share', label: '分享地址' },
-    { id: 'api', label: 'API 访问' },
-    { id: 'publish', label: '发布渠道' },
-    { id: 'update', label: '系统更新' },
-    { id: 'storage', label: '存储位置' },
-    { id: 'nav', label: '导航分组' }
+    { id: 'basic', label: '基本信息', icon: 'settings' },
+    { id: 'logo', label: 'Logo', icon: 'globe' },
+    { id: 'login', label: '登录页', icon: 'logout' },
+    { id: 'theme', label: '主题', icon: 'star' },
+    { id: 'register', label: '用户注册', icon: 'users' },
+    { id: 'share', label: '分享地址', icon: 'link' },
+    { id: 'api', label: 'API 访问', icon: 'key' },
+    { id: 'publish', label: '发布渠道', icon: 'send' },
+    { id: 'update', label: '系统更新', icon: 'refresh' },
+    { id: 'storage', label: '存储位置', icon: 'storage' },
+    { id: 'nav', label: '导航分组', icon: 'nav' }
   ];
   const activeTab = tabs.some((item) => item.id === query.tab) ? query.tab : 'basic';
   const publishHasToken = {
@@ -79,16 +80,8 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
     settings,
     dataSize,
     diskStats,
+    mainClass: 'main-content--settings',
     content: `
-      <div class="page-head">
-        <div>
-          <div class="page-title">系统设置</div>
-          <div class="page-desc">在左侧选择配置项，在右侧修改并保存</div>
-        </div>
-        <div class="head-actions">
-        </div>
-      </div>
-
       ${query.updated ? renderToast('设置已保存。') : ''}
       ${query.configSaved ? renderToast('存储路径已保存，重启服务后生效。') : ''}
       ${query.navSaved ? renderToast('导航分组已保存。') : ''}
@@ -103,9 +96,18 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
 
       <div class="settings-shell">
         <aside class="settings-menu">
-          ${tabs.map((item) => `<button type="button" class="settings-menu-item${item.id === activeTab ? ' active' : ''}" data-settings-tab="${item.id}">${item.label}</button>`).join('')}
+          <div class="settings-menu-label">选择菜单</div>
+          ${tabs.map((item) => `<button type="button" class="settings-menu-item${item.id === activeTab ? ' active' : ''}" data-settings-tab="${item.id}">
+            <span class="settings-menu-icon">${iconSvg(item.icon, 16)}</span>
+            <span>${escapeHtml(item.label)}</span>
+            <span class="settings-menu-arrow">${iconSvg('chevronRight', 14)}</span>
+          </button>`).join('')}
         </aside>
         <div class="settings-main">
+          <div class="settings-main-head">
+            <div class="page-title">系统设置</div>
+            <div class="page-desc">在左侧选择配置项，在右侧修改并保存</div>
+          </div>
           <section class="settings-panel${activeTab === 'basic' ? ' active' : ''}" data-settings-panel="basic">
             <div class="settings-card">
               <div class="settings-title">基本信息</div>
@@ -121,7 +123,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   <input name="siteSubtitle" value="${escapeHtml(siteSubtitle)}" maxlength="40" placeholder="系统演示环境">
                 </label>
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
             </div>
@@ -136,17 +138,17 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 <div class="logo-config">
                   <div class="logo-slot">
                     <span class="settings-label-text">大 Logo</span>
-                    <p class="logo-slot-hint">横向图片。选「大 Logo」时按左侧导航栏宽度显示。</p>
+                    <p class="logo-slot-hint">横向图片。选「大 Logo」时按左侧导航栏宽度显示。未上传时使用内置默认 Logo。</p>
                     <div class="logo-preview logo-preview-wide">
-                      ${logoUrl ? `<img src="${escapeHtml(logoUrl)}" alt="大 Logo">` : '<span>未设置</span>'}
+                      <img src="${escapeHtml(logoUrl || config.defaultLogoUrl)}" alt="大 Logo">
                     </div>
                     <input type="file" name="logo" accept=".png,.jpg,.jpeg,.gif,.svg,.webp">
                   </div>
                   <div class="logo-slot">
                     <span class="settings-label-text">小 Logo</span>
-                    <p class="logo-slot-hint">方形图片。选「小 Logo」时作为导航角标，并用作浏览器图标。</p>
+                    <p class="logo-slot-hint">方形图片。选「小 Logo」时作为导航角标，并用作浏览器图标。未上传时使用内置默认 Logo。</p>
                     <div class="logo-preview logo-preview-small">
-                      ${logoSmallUrl ? `<img src="${escapeHtml(logoSmallUrl)}" alt="小 Logo">` : '<span>未设置</span>'}
+                      <img src="${escapeHtml(logoSmallUrl || config.defaultLogoSmallUrl)}" alt="小 Logo">
                     </div>
                     <input type="file" name="logoSmall" accept=".png,.jpg,.jpeg,.gif,.svg,.webp">
                   </div>
@@ -162,7 +164,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   </label>
                 </div>
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
             </div>
@@ -184,7 +186,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   ${loginBgUrl ? '<label class="check-line"><input type="checkbox" name="removeLoginBg" value="1">移除背景图</label>' : ''}
                 </div>
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
             </div>
@@ -207,7 +209,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   </label>
                 </div>
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
             </div>
@@ -230,7 +232,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   </label>
                 </div>
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
             </div>
@@ -245,7 +247,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 <label class="settings-label">
                   <span>对外分享地址</span>
                   <input name="publicBaseUrl" value="${escapeHtml(settings.public_base_url || '')}" maxlength="200" placeholder="留空则跟随当前访问地址，例如 http://192.168.1.11:3000">
-                  <div class="storage-hint">留空时，网站管理、文件管理和仪表盘里的访问地址跟随你打开后台所用的地址。填写后，这些链接固定使用该地址，方便在本机管理、把局域网或域名链接分享出去。以后换成域名，只改这一项即可。</div>
+                  <div class="storage-hint">留空时，站点管理和仪表盘里的访问地址跟随你打开后台所用的地址。填写后，这些链接固定使用该地址，方便在本机管理、把局域网或域名链接分享出去。以后换成域名，只改这一项即可。</div>
                 </label>
                 <label class="settings-label">
                   <span>站点访问地址</span>
@@ -253,7 +255,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                   <div class="storage-hint">站点内容运行在独立端口（默认 3001），与后台隔离，避免上传的网页脚本读取管理接口。留空时按“对外分享地址”的主机名自动替换为站点端口；分享地址也为空时，跟随当前访问地址的主机名。</div>
                 </label>
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
             </div>
@@ -315,7 +317,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 </label>
                 ${publishHasToken.netlify ? '<label class="check-line"><input type="checkbox" name="netlifyTokenClear" value="1">清除已保存的 Token</label>' : ''}
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
               <div class="settings-divider"></div>
@@ -339,7 +341,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 </label>
                 ${publishHasToken.vercel ? '<label class="check-line"><input type="checkbox" name="vercelTokenClear" value="1">清除已保存的 Token</label>' : ''}
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
               <div class="settings-divider"></div>
@@ -373,7 +375,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 </label>
                 ${publishHasToken.cloudflare ? '<label class="check-line"><input type="checkbox" name="cloudflareTokenClear" value="1">清除已保存的 Token</label>' : ''}
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
               <div class="settings-divider"></div>
@@ -406,7 +408,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 </label>
                 ${publishHasToken.github ? '<label class="check-line"><input type="checkbox" name="githubTokenClear" value="1">清除已保存的 Token</label>' : ''}
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
               <div class="settings-divider"></div>
@@ -450,7 +452,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 </label>
                 ${updateHasToken ? '<label class="check-line"><input type="checkbox" name="updateTokenClear" value="1">清除已保存的 Token</label>' : ''}
                 <div class="settings-actions">
-                  <button type="submit">保存</button>
+                  <button type="submit" class="btn btn-primary">保存</button>
                 </div>
               </form>
               <div class="settings-divider"></div>
@@ -496,10 +498,25 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                     <div class="storage-hint">修改后将在下次重启时生效，当前目录不会自动迁移数据。浏览在页面内列出服务器目录，Windows 从磁盘列表开始，Linux 从根目录开始。</div>
                   </label>
                   <div class="settings-actions">
-                    <button type="submit">保存</button>
+                    <button type="submit" class="btn btn-primary">保存</button>
                   </div>
                 </form>
               </div>
+            </div>
+            <div class="settings-card">
+              <div class="settings-title">回收站</div>
+              <form class="settings-form" method="post" action="/admin/settings">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input type="hidden" name="section" value="trash">
+                <label class="settings-label">
+                  <span>自动清理天数</span>
+                  <input type="number" name="trashRetentionDays" min="0" max="3650" class="settings-number-input" value="${escapeHtml(String(settings.trash_retention_days == null ? 30 : settings.trash_retention_days))}" required>
+                  <div class="storage-hint">删除的文件先进入回收站，超过设定天数后自动彻底删除；设为 0 表示不自动清理。</div>
+                </label>
+                <div class="settings-actions">
+                  <button type="submit" class="btn btn-primary">保存</button>
+                </div>
+              </form>
             </div>
           </section>
 
@@ -512,7 +529,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
               </div>
               <div class="table-scroll">
                 <table class="nav-group-table">
-                  <thead><tr><th>分组名称</th><th style="width:96px">网址数</th><th style="width:88px;text-align:right">操作</th></tr></thead>
+                  <thead><tr><th>分组名称</th><th style="width:96px">网址数</th><th style="width:88px">操作</th></tr></thead>
                   <tbody>
                     ${navGroups.length === 0 ? '<tr><td colspan="3" class="empty-cell">还没有分组。</td></tr>' : navGroups.map((group) => `
                       <tr>

@@ -337,7 +337,6 @@ function disableUser(userId, adminId) {
 
 module.exports = {
   SESSION_COOKIE,
-  SESSION_DAYS,
   countUsers,
   registerUser,
   createUserByAdmin,

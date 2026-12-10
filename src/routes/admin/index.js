@@ -12,10 +12,9 @@ const { listFoldersWithCounts } = require('../../services/folderStore');
 const settingsStore = require('../../services/settingsStore');
 const publishers = require('../../services/publishers');
 const publishTargets = require('../../services/publishTargets');
-const { requireAuth, requireCsrf } = require('../../middleware/auth');
+const { requireAuth } = require('../../middleware/auth');
 const { adminPage } = require('../../views/adminPage');
 const { dashboardPage } = require('../../views/dashboardPage');
-const { fileManagerPage } = require('../../views/fileManagerPage');
 const {
   getShareBaseUrl,
   adminRedirect,
@@ -88,50 +87,19 @@ router.use('/admin', async (req, _res, next) => {
   next();
 });
 
-router.post('/admin/theme', requireCsrf, (req, res) => {
-  try {
-    const current = settingsStore.get('theme', 'light');
-    settingsStore.set('theme', current === 'dark' ? 'light' : 'dark');
-    res.json({ ok: true });
-  } catch (error) {
-    res.status(500).json({ error: error.message || '切换主题失败' });
-  }
-});
-
 router.get('/admin', (req, res) => {
   try {
     const view = req.query.view || '';
+
+    if (view === 'files') {
+      const folder = req.query.folder === '__ungrouped__' ? 'ungrouped' : (req.query.folder || '');
+      res.redirect(adminRedirect({ view: 'sites', folder: typeof folder === 'string' ? folder : '' }));
+      return;
+    }
+
     const folders = listFoldersWithCounts();
     const totalCount = countSites();
     const ungroupedCount = countUngroupedSites();
-
-    if (view === 'files') {
-      const selectedFolderId = req.query.folder || '';
-      let sites;
-      if (!selectedFolderId) {
-        sites = listSites();
-      } else if (selectedFolderId === '__ungrouped__') {
-        sites = listSites({ ungrouped: true });
-      } else {
-        sites = listSites({ folderId: selectedFolderId });
-      }
-
-      res.send(fileManagerPage({
-        folders,
-        selectedFolderId,
-        sites,
-        totalCount,
-        ungroupedCount,
-        currentUser: req.currentUser,
-        csrfToken: req.csrfToken,
-        query: req.query,
-        settings: req.appSettings,
-        dataSize: req.dataSize,
-        diskStats: req.diskStats,
-        baseUrl: getShareBaseUrl(req)
-      }));
-      return;
-    }
 
     if (view === 'sites') {
       const selectedFolder = req.query.folder || '';
@@ -152,7 +120,7 @@ router.get('/admin', (req, res) => {
         dataSize: req.dataSize,
         diskStats: req.diskStats,
         publishMap: publishTargets.listTargets(),
-        publishers: publishers.listConfigured()
+        publishers: publishers.listProviders()
       }));
       return;
     }
@@ -184,13 +152,13 @@ router.get('/admin', (req, res) => {
 
 router.get('/admin/upload', (req, res) => {
   const folder = typeof req.query.folder === 'string' ? req.query.folder : '';
-  const view = req.query.view === 'files' ? 'files' : 'sites';
-  const params = { view, upload: '1' };
+  const params = { view: 'sites', upload: '1' };
   if (folder) params.folder = folder;
   res.redirect(adminRedirect(params));
 });
 
 router.use(require('./sites'));
+router.use(require('./trash'));
 router.use(require('./settings'));
 router.use(require('./users'));
 router.use(require('./nav'));

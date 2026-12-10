@@ -86,8 +86,6 @@ function siteKindCheck() {
 }
 
 module.exports = {
-  ASSET_TYPES,
-  SITE_KINDS,
   kindFromFilename,
   isAssetKind,
   previewMode,
