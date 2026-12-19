@@ -15,6 +15,7 @@ const { ensureDir, removeDir } = require('./fileUtils');
 
 const DEFAULT_REPO = 'gislat-zack/DemoHub';
 const STATE_FILE = path.join(config.dataDir, 'update-state.json');
+const VERSION_MARKER = path.join(config.projectRoot, '.demohub-version');
 const CODE_TARGETS = [
   'src',
   'scripts',
@@ -46,6 +47,7 @@ function nowIso() {
 function defaultState() {
   return {
     currentCommit: '',
+    currentKnown: false,
     latestCommit: '',
     checkedAt: null,
     available: false,
@@ -126,6 +128,70 @@ async function fetchJson(url) {
   return response.json();
 }
 
+function readTextSafe(filePath) {
+  try {
+    return fs.readFileSync(filePath, 'utf8').trim();
+  } catch (_error) {
+    return '';
+  }
+}
+
+function resolveGitDir() {
+  const dotGit = path.join(config.projectRoot, '.git');
+  let stat;
+  try {
+    stat = fs.statSync(dotGit);
+  } catch (_error) {
+    return '';
+  }
+  if (stat.isDirectory()) return dotGit;
+  // git worktree / 子模块：.git 是文件，内容形如 gitdir: /path/to/repo/.git/worktrees/xxx
+  const content = readTextSafe(dotGit);
+  const match = /^gitdir:\s*(.+)$/i.exec(content);
+  if (!match) return '';
+  return path.resolve(config.projectRoot, match[1].trim());
+}
+
+// 读取部署目录的 git HEAD，用于识别当前部署的真实版本
+function readGitHead() {
+  const gitDir = resolveGitDir();
+  if (!gitDir) return '';
+
+  const head = readTextSafe(path.join(gitDir, 'HEAD'));
+  if (!head) return '';
+  if (!head.startsWith('ref:')) return /^[0-9a-f]{40}$/i.test(head) ? head : '';
+
+  const ref = head.slice(4).trim();
+  const refFile = path.join(gitDir, ref);
+  const refValue = readTextSafe(refFile);
+  if (/^[0-9a-f]{40}$/i.test(refValue)) return refValue;
+
+  const packed = readTextSafe(path.join(gitDir, 'packed-refs'));
+  for (const line of packed.split('\n')) {
+    const parts = line.trim().split(/\s+/);
+    if (parts.length === 2 && parts[1] === ref && /^[0-9a-f]{40}$/i.test(parts[0])) {
+      return parts[0];
+    }
+  }
+  return '';
+}
+
+// 汇总本地已知的版本来源：站内更新标记 > 更新状态记录 > git HEAD > 环境变量
+function getLocalCommits() {
+  const candidates = [
+    readTextSafe(VERSION_MARKER),
+    readState().currentCommit,
+    readGitHead(),
+    String(process.env.DEMOHUB_COMMIT || '').trim()
+  ];
+  const result = [];
+  for (const item of candidates) {
+    const value = String(item || '').trim().toLowerCase();
+    if (/^[0-9a-f]{40}$/.test(value) && !result.includes(value)) result.push(value);
+  }
+  return result;
+}
+
 async function getLatestCommit() {
   const { repo, branch } = getSettings();
   validateRepo(repo);
@@ -136,18 +202,17 @@ async function getLatestCommit() {
 
 async function checkForUpdate() {
   const latest = await getLatestCommit();
-  const state = readState();
-  let initialized = false;
-  if (!state.currentCommit) {
-    state.currentCommit = latest;
-    initialized = true;
-  }
-  const available = state.currentCommit !== latest;
+  const latestKey = String(latest).toLowerCase();
+  const locals = getLocalCommits();
+  // 任一本地已知版本与最新提交一致，即认为已是最新
+  const current = locals.includes(latestKey) ? latestKey : (locals[0] || '');
+
   return writeState({
+    currentCommit: current,
+    currentKnown: locals.length > 0,
     latestCommit: latest,
     checkedAt: nowIso(),
-    available,
-    initialized,
+    available: locals.length > 0 && !locals.includes(latestKey),
     lastError: ''
   });
 }
@@ -329,8 +394,16 @@ async function runApplyJob(job) {
       await runNpmCi();
     }
 
+    // 记录已应用的版本，供后续检查更新时识别当前版本
+    try {
+      fs.writeFileSync(VERSION_MARKER, `${latest}\n`);
+    } catch (_error) {
+      // 标记文件写入失败时仍以更新状态为准
+    }
+
     writeState({
       currentCommit: latest,
+      currentKnown: true,
       latestCommit: latest,
       checkedAt: nowIso(),
       available: false,

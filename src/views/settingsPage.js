@@ -461,9 +461,10 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 <div>当前版本：<code>${escapeHtml((updateState.currentCommit || '').slice(0, 12) || '未记录')}</code></div>
                 <div>最新版本：<code>${escapeHtml((updateState.latestCommit || '').slice(0, 12) || '未检查')}</code></div>
                 <div>上次检查：${escapeHtml(updateState.checkedAt ? new Date(updateState.checkedAt).toLocaleString('zh-CN', { hour12: false }) : '从未检查')}</div>
-                <div>状态：${updateState.available ? '发现新版本' : '已是最新或未检查'}</div>
+                <div>状态：${updateState.available ? '发现新版本' : (updateState.currentKnown === false && updateState.checkedAt ? '无法识别当前版本' : '已是最新或未检查')}</div>
                 ${updateState.lastError ? `<div class="update-error">${escapeHtml(updateState.lastError)}</div>` : ''}
               </div>
+              ${updateState.checkedAt && updateState.currentKnown === false ? '<div class="storage-hint">部署目录中没有 .git，无法自动识别当前版本。可用环境变量 DEMOHUB_COMMIT 指定当前提交，或在站内执行一次更新后再检查。</div>' : ''}
               <div class="update-actions">
                 <form method="post" action="/admin/settings/update/check">
                   <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
