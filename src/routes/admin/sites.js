@@ -6,6 +6,8 @@ const config = require('../../config');
 const {
   getSite,
   moveSiteToFolder,
+  renameSite,
+  updateSiteRemark,
   trashSites,
   updateAccessDays,
   getVisitStats
@@ -191,6 +193,20 @@ router.post('/admin/sites/:id/move', requireCsrf, (req, res) => {
     const folderId = validateFolderId(req.body.folderId);
     moveSiteToFolder(site.id, folderId);
     res.redirect(adminRedirect({ view, folder: folder || folderId || 'ungrouped', moved: '1' }));
+  } catch (error) {
+    redirectWithError(res, error, folder, view);
+  }
+});
+
+router.post('/admin/sites/:id/edit', requireCsrf, (req, res) => {
+  const folder = currentFolderQuery(req);
+  const view = currentView(req);
+  try {
+    const site = getSite(req.params.id);
+    if (!site) throw new Error('站点不存在或已删除');
+    renameSite(site.id, req.body.name);
+    updateSiteRemark(site.id, req.body.remark);
+    res.redirect(adminRedirect({ view, folder, siteRenamed: '1' }));
   } catch (error) {
     redirectWithError(res, error, folder, view);
   }

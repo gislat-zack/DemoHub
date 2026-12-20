@@ -13,6 +13,7 @@ function renderAlert(query, baseUrl) {
     return renderToast(`上传成功：<a href="${escapeHtml(url)}" target="_blank">${escapeHtml(url)}</a>`, 'success', { html: true });
   }
   if (query.deleted) return renderToast('站点已移入回收站。');
+  if (query.siteRenamed) return renderToast('站点信息已更新。');
   if (query.folderCreated) return renderToast('文件夹已创建。');
   if (query.folderDeleted) return renderToast('文件夹已删除，站点已移动到未分组。');
   if (query.moved) return renderToast('站点已移动。');
@@ -25,13 +26,6 @@ function renderFolderOptions(folders, selectedValue = '') {
   return `<option value="" ${selectedValue === '' ? 'selected' : ''}>未分组</option>` + folders.map((folder) => `
     <option value="${escapeHtml(folder.id)}" ${selectedValue === folder.id ? 'selected' : ''}>${escapeHtml(folder.name)}</option>
   `).join('');
-}
-
-function folderLabel(selectedFolder, folders) {
-  if (!selectedFolder) return '全部站点';
-  if (selectedFolder === 'ungrouped') return '未分组';
-  const folder = folders.find((item) => item.id === selectedFolder);
-  return folder ? folder.name : '全部站点';
 }
 
 function renderFolderTree({ folders, selectedFolder, totalCount, ungroupedCount, csrfToken }) {
@@ -52,14 +46,14 @@ function renderFolderTree({ folders, selectedFolder, totalCount, ungroupedCount,
 
   const folderItems = folders.map((folder) => {
     const active = selectedFolder === folder.id;
-    return `<div class="fm-folder-item-wrap">
+    return `<div class="fm-folder-item-wrap ${active ? 'is-active' : ''}">
       <a class="fm-folder-item ${active ? 'active' : ''}" href="/admin?view=sites&folder=${escapeHtml(folder.id)}">
         <span class="fm-folder-icon">${iconSvg('folder', 15)}</span>
         <span class="fm-folder-name">${escapeHtml(folder.name)}</span>
         <span class="fm-folder-count">${escapeHtml(folder.siteCount)}</span>
       </a>
       <div class="fm-folder-actions">
-        <a class="fm-action-btn" href="javascript:void(0)" data-action-modal="rename-folder" data-modal-title="重命名文件夹" data-action-url="/admin/folders/${escapeHtml(folder.id)}/rename" data-csrf="${escapeHtml(csrfToken)}" data-folder="${escapeHtml(folder.id)}" data-current-name="${escapeHtml(folder.name)}" title="重命名">✎</a>
+        <a class="fm-action-btn" href="javascript:void(0)" data-action-modal="rename-folder" data-modal-title="重命名文件夹" data-action-url="/admin/folders/${escapeHtml(folder.id)}/rename" data-csrf="${escapeHtml(csrfToken)}" data-folder="${escapeHtml(folder.id)}" data-current-name="${escapeHtml(folder.name)}" title="重命名">${iconSvg('pencil', 14)}</a>
         <form method="post" action="/admin/folders/${escapeHtml(folder.id)}/delete" data-confirm="确认删除文件夹「${escapeHtml(folder.name)}」吗？其中的站点将移入未分组。">
           <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
           <input type="hidden" name="returnView" value="sites">
@@ -107,7 +101,7 @@ function renderSiteRows({ sites, baseUrl, csrfToken, selectedFolder, view, publi
     const publishBtn = publishable.length
       ? `<button type="button" class="icon-btn publish-btn" data-site-id="${escapeHtml(site.id)}" data-site-name="${escapeHtml(site.originalName)}" data-version="${escapeHtml(String(site.currentVersion || 1))}" data-folder="${escapeHtml(selectedFolder || '')}" title="发布">${iconSvg('send', 15)}</button>`
       : '';
-    return `<tr class="site-row" data-name="${escapeHtml(site.originalName)}" data-url="${escapeHtml(url)}">
+    return `<tr class="site-row" data-name="${escapeHtml(site.originalName)}" data-url="${escapeHtml(url)}" data-remark="${escapeHtml(site.remark || '')}">
       <td class="fm-check-cell"><input class="fm-check fm-check-site" type="checkbox" name="ids" value="${escapeHtml(site.id)}" form="fm-batch-download"></td>
       <td>
         <div class="file-cell">
@@ -115,10 +109,11 @@ function renderSiteRows({ sites, baseUrl, csrfToken, selectedFolder, view, publi
           <div class="file-info">
             <span class="file-title"><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="file-title-link">${escapeHtml(site.originalName)}</a></span>
             <span class="file-sub">ID ${escapeHtml(site.id.slice(0, 8))} · ${escapeHtml(formatDate(site.updatedAt || site.createdAt))}</span>
+            ${site.remark ? `<span class="file-remark" title="${escapeHtml(site.remark)}">${escapeHtml(site.remark)}</span>` : ''}
           </div>
         </div>
       </td>
-      <td><span class="tag ${site.folderName ? 'tag-primary' : ''}">${escapeHtml(site.folderName || '未分组')}</span></td>
+      <td>${folderTag(site)}</td>
       <td class="num">${escapeHtml(formatBytes(site.sizeBytes))}</td>
       <td class="num">${escapeHtml(site.visitCount || 0)}</td>
       <td class="muted">
@@ -131,6 +126,7 @@ function renderSiteRows({ sites, baseUrl, csrfToken, selectedFolder, view, publi
         <div class="actions">
           ${previewBtn}
           ${publishBtn}
+          <button type="button" class="icon-btn" data-action-modal="edit-site" data-modal-title="编辑站点" data-action-url="/admin/sites/${escapeHtml(site.id)}/edit" data-csrf="${escapeHtml(csrfToken)}" data-folder="${escapeHtml(selectedFolder || '')}" data-view="${escapeHtml(view || '')}" data-current-name="${escapeHtml(site.originalName)}" data-current-remark="${escapeHtml(site.remark || '')}" title="编辑名称与备注">${iconSvg('pencil', 15)}</button>
         </div>
       </td>
     </tr>`;
@@ -148,9 +144,32 @@ function renderStats({ totalCount, folders, sites }) {
   </div>`;
 }
 
+function renderBreadcrumb({ selectedFolder, folders, count, csrfToken }) {
+  const meta = `<span class="panel-meta">${escapeHtml(count)} 个站点</span>`;
+  if (!selectedFolder) {
+    return `<div class="panel-title">全部站点 ${meta}</div>`;
+  }
+  const folder = selectedFolder === 'ungrouped' ? null : folders.find((item) => item.id === selectedFolder);
+  const name = selectedFolder === 'ungrouped' ? '未分组' : (folder ? folder.name : '全部站点');
+  const renameBtn = folder
+    ? `<a class="crumb-action" href="javascript:void(0)" data-action-modal="rename-folder" data-modal-title="重命名文件夹" data-action-url="/admin/folders/${escapeHtml(folder.id)}/rename" data-csrf="${escapeHtml(csrfToken || '')}" data-folder="${escapeHtml(folder.id)}" data-current-name="${escapeHtml(folder.name)}" title="重命名文件夹" aria-label="重命名文件夹">${iconSvg('pencil', 14)}</a>`
+    : '';
+  return `<div class="panel-title">
+    <a class="panel-crumb-link" href="/admin?view=sites">全部站点</a>
+    <span class="panel-crumb-sep">/</span>
+    <span>${escapeHtml(name)}</span>
+    ${renameBtn}
+    ${meta}
+  </div>`;
+}
+
+function folderTag(site) {
+  if (!site.folderId) return '<span class="tag">未分组</span>';
+  return `<a class="tag tag-primary tag-link" href="/admin?view=sites&folder=${escapeHtml(site.folderId)}" title="打开文件夹 ${escapeHtml(site.folderName || '')}">${escapeHtml(site.folderName || '未分组')}</a>`;
+}
+
 function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount, query, baseUrl, currentUser, csrfToken, settings, dataSize, diskStats, publishMap, publishers = [] }) {
   const view = 'sites';
-  const label = folderLabel(selectedFolder, folders);
   const publishable = (publishers || []).filter((provider) => provider.configured);
 
   return layout({
@@ -185,12 +204,12 @@ function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount,
 
             <div class="panel">
               <div class="panel-bar">
-                <div class="panel-title">${escapeHtml(label)} <span class="panel-meta">${escapeHtml(sites.length)} 个站点</span></div>
+                <div class="panel-title">${renderBreadcrumb({ selectedFolder, folders, count: sites.length, csrfToken })}</div>
                 <div class="panel-actions">
                   <form class="nav-search-wrap panel-search" role="search" id="siteSearchForm" action="#" onsubmit="return false;">
                     <label class="sr-only" for="siteSearch">搜索站点</label>
                     <span class="nav-search-icon">${iconSvg('site', 15)}</span>
-                    <input type="search" class="nav-search" id="siteSearch" placeholder="搜索，回车直达" autocomplete="off" autocorrect="off" spellcheck="false">
+                    <input type="search" class="nav-search" id="siteSearch" placeholder="搜索名称或备注" autocomplete="off" autocorrect="off" spellcheck="false">
                     <kbd class="nav-search-kbd">↵</kbd>
                   </form>
                   <div class="nav-toolbar-meta" id="siteResultMeta"></div>
@@ -655,7 +674,8 @@ function adminPage({ sites, folders, selectedFolder, totalCount, ungroupedCount,
           rows.forEach(function (row) {
             var name = (row.getAttribute('data-name') || '').toLowerCase();
             var url = (row.getAttribute('data-url') || '').toLowerCase();
-            var ok = !kw || name.indexOf(kw) !== -1 || url.indexOf(kw) !== -1;
+            var remark = (row.getAttribute('data-remark') || '').toLowerCase();
+            var ok = !kw || name.indexOf(kw) !== -1 || url.indexOf(kw) !== -1 || remark.indexOf(kw) !== -1;
             row.style.display = ok ? '' : 'none';
             if (ok) { visible++; if (!first) first = row; }
           });

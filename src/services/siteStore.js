@@ -93,6 +93,7 @@ function buildSiteQuery(options = {}) {
         sites.external_id AS externalId,
         sites.source,
         sites.current_version AS currentVersion,
+        sites.remark,
         sites.deleted_at AS deletedAt,
         sites.deleted_by AS deletedBy,
         sites.created_at AS createdAt,
@@ -146,6 +147,7 @@ function getSite(id, options = {}) {
       sites.external_id AS externalId,
       sites.source,
       sites.current_version AS currentVersion,
+      sites.remark,
       sites.deleted_at AS deletedAt,
       sites.deleted_by AS deletedBy,
       sites.created_at AS createdAt,
@@ -165,6 +167,33 @@ function getSiteIncludingDeleted(id) {
 function moveSiteToFolder(siteId, folderId) {
   getDb().prepare('UPDATE sites SET folder_id = ?, updated_at = ? WHERE id = ?')
     .run(folderId || null, nowIso(), siteId);
+}
+
+function renameSite(siteId, name) {
+  const input = String(name == null ? '' : name).trim();
+  if (!input) {
+    throw new Error('名称不能为空');
+  }
+  const normalized = normalizeUploadedFilename(input).trim();
+  if (!normalized) {
+    throw new Error('名称不能为空');
+  }
+  if (normalized.length > 120) {
+    throw new Error('名称长度不能超过 120 个字符');
+  }
+  getDb().prepare('UPDATE sites SET original_name = ?, updated_at = ? WHERE id = ?')
+    .run(normalized, nowIso(), siteId);
+  return normalized;
+}
+
+function updateSiteRemark(siteId, remark) {
+  const normalized = String(remark == null ? '' : remark).replace(/\r\n?/g, '\n').trim();
+  if (normalized.length > 500) {
+    throw new Error('备注长度不能超过 500 个字符');
+  }
+  getDb().prepare('UPDATE sites SET remark = ?, updated_at = ? WHERE id = ?')
+    .run(normalized, nowIso(), siteId);
+  return normalized;
 }
 
 function updateSiteContent(siteId, fields) {
@@ -320,6 +349,8 @@ module.exports = {
   getSite,
   getSiteIncludingDeleted,
   moveSiteToFolder,
+  renameSite,
+  updateSiteRemark,
   updateSiteContent,
   getSiteByExternalId,
   deleteSite,

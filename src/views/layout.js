@@ -47,6 +47,7 @@ const ICONS = {
   chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
   eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.5"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 6.5 17 10"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>',
   key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="m10.85 12.15 8.4-8.4M18 5l2 2M15 8l2 2"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
@@ -213,7 +214,7 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
   <meta name="csrf-token" content="${escapeHtml(csrfToken || '')}">
   <title>${escapeHtml(pageTitle)}</title>
   ${favicon ? `<link rel="icon" href="${escapeHtml(favicon)}">` : ''}
-  <link rel="stylesheet" href="/admin-static/admin.css?v=20261209-settings5">
+  <link rel="stylesheet" href="/admin-static/admin.css?v=20261221-site-remark">
 </head>
 <body>
   <script>try{if(localStorage.getItem('demohub.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}</script>
@@ -507,12 +508,32 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
           + '<input name="name" class="ad-input" required maxlength="80" value="' + btn.getAttribute('data-current-name') + '"></div>'
           + '<div class="ad-actions"><button type="button" class="ad-btn-cancel" id="actionCancelBtn">取消</button>'
           + '<button type="submit" class="ad-btn-primary">保存</button></div></form>';
+      } else if (type === 'edit-site') {
+        html = '<form method="post" action="' + btn.getAttribute('data-action-url') + '">'
+          + '<input type="hidden" name="_csrf" value="' + btn.getAttribute('data-csrf') + '">'
+          + '<input type="hidden" name="returnFolder" value="' + btn.getAttribute('data-folder') + '">'
+          + '<input type="hidden" name="returnView" value="' + btn.getAttribute('data-view') + '">'
+          + '<div class="ad-form-group"><label class="ad-label">站点名称</label>'
+          + '<input name="name" class="ad-input" required maxlength="120" value="' + btn.getAttribute('data-current-name') + '"></div>'
+          + '<div class="ad-form-group"><label class="ad-label">备注说明</label>'
+          + '<textarea name="remark" class="ad-input ad-textarea" maxlength="500" placeholder="例如：客户演示页，2026 年 6 月前保留">' + btn.getAttribute('data-current-remark') + '</textarea>'
+          + '<div class="ad-hint">备注只用于内部说明，最多 500 个字符，不会显示在访问页面上。</div></div>'
+          + '<div class="ad-actions"><button type="button" class="ad-btn-cancel" id="actionCancelBtn">取消</button>'
+          + '<button type="submit" class="ad-btn-primary">保存</button></div></form>';
       }
 
       body.innerHTML = html;
       open();
+      // 名称/备注用属性赋值，避免名称中的引号破坏表单回填
       var input = body.querySelector('input[name="name"]');
-      if (input) { input.focus(); input.select(); }
+      if (input) {
+        var currentName = btn.getAttribute('data-current-name');
+        if (currentName !== null) input.value = currentName;
+        input.focus();
+        input.select();
+      }
+      var remarkInput = body.querySelector('textarea[name="remark"]');
+      if (remarkInput) remarkInput.value = btn.getAttribute('data-current-remark') || '';
 
       var cancelBtn = body.querySelector('#actionCancelBtn');
       if (cancelBtn) cancelBtn.addEventListener('click', close);

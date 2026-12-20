@@ -517,6 +517,12 @@ function runMigrations() {
     }
     db.exec('CREATE INDEX IF NOT EXISTS idx_sites_deleted_at ON sites(deleted_at)');
   });
+
+  applyMigration(21, () => {
+    if (!hasColumn('sites', 'remark')) {
+      db.exec("ALTER TABLE sites ADD COLUMN remark TEXT NOT NULL DEFAULT ''");
+    }
+  });
 }
 
 // 站点目录随数据目录迁移后，修正数据库里遗留的旧绝对路径
