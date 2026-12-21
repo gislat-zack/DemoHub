@@ -92,6 +92,7 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
       ${query.tested ? renderToast(`${publishLabels[query.tested] || '发布渠道'} 连接正常。`) : ''}
       ${query.checked ? renderToast('已检查更新，当前已是最新版本。') : ''}
       ${query.updateAvailable ? renderToast('发现新版本，可在「系统更新」中应用。') : ''}
+      ${query.marked ? renderToast('已记录当前版本。') : ''}
       ${query.error ? renderToast(query.error, 'error') : ''}
 
       <div class="settings-shell">
@@ -461,10 +462,17 @@ function settingsPage({ settings, query, currentUser, csrfToken, dataSize, diskS
                 <div>当前版本：<code>${escapeHtml((updateState.currentCommit || '').slice(0, 12) || '未记录')}</code></div>
                 <div>最新版本：<code>${escapeHtml((updateState.latestCommit || '').slice(0, 12) || '未检查')}</code></div>
                 <div>上次检查：${escapeHtml(updateState.checkedAt ? new Date(updateState.checkedAt).toLocaleString('zh-CN', { hour12: false }) : '从未检查')}</div>
-                <div>状态：${updateState.available ? '发现新版本' : (updateState.currentKnown === false && updateState.checkedAt ? '无法识别当前版本' : '已是最新或未检查')}</div>
+                <div>状态：${updateState.available ? '发现新版本' : (!update.localKnown ? '未记录当前版本' : '已是最新或未检查')}</div>
                 ${updateState.lastError ? `<div class="update-error">${escapeHtml(updateState.lastError)}</div>` : ''}
               </div>
-              ${updateState.checkedAt && updateState.currentKnown === false ? '<div class="storage-hint">部署目录中没有 .git，无法自动识别当前版本。可用环境变量 DEMOHUB_COMMIT 指定当前提交，或在站内执行一次更新后再检查。</div>' : ''}
+              ${!update.localKnown
+                ? `<div class="storage-hint">部署目录${update.hasGit ? '的 .git 无法读取' : '中没有 .git'}，无法自动识别当前版本。点「记录当前版本」会写入版本标记文件 <code>${escapeHtml(update.markerFile || '.demohub-version')}</code>，之后即可正常检查更新；也可直接填写当前部署的提交哈希。</div>
+              <form class="update-mark-form" method="post" action="/admin/settings/update/mark-current">
+                <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">
+                <input name="commit" maxlength="40" autocomplete="off" placeholder="可选：40 位提交哈希，留空则记录为最新版本">
+                <button type="submit" class="btn">记录当前版本</button>
+              </form>`
+                : ''}
               <div class="update-actions">
                 <form method="post" action="/admin/settings/update/check">
                   <input type="hidden" name="_csrf" value="${escapeHtml(csrfToken)}">

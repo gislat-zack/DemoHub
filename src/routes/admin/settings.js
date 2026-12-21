@@ -271,6 +271,15 @@ router.post('/admin/settings/update/check', requireAdmin, requireCsrf, async (re
   }
 });
 
+router.post('/admin/settings/update/mark-current', requireAdmin, requireCsrf, async (req, res) => {
+  try {
+    await updater.markCurrentVersion(req.body.commit);
+    res.redirect('/admin/settings?tab=update&marked=1');
+  } catch (error) {
+    res.redirect(`/admin/settings?tab=update&error=${encodeURIComponent(error.message || '记录当前版本失败')}`);
+  }
+});
+
 router.post('/admin/settings/update/apply', requireAdmin, requireCsrf, (req, res) => {
   try {
     const job = updater.startApplyJob();

@@ -99,6 +99,10 @@ function getPublicSettings() {
     enabled: settings.enabled,
     repo: settings.repo,
     branch: settings.branch,
+    hasGit: Boolean(resolveGitDir()),
+    markerFile: VERSION_MARKER,
+    // 是否存在任何可用的本地版本来源（标记文件 / 更新记录 / git HEAD / 环境变量）
+    localKnown: getLocalCommits().length > 0,
     state: readState()
   };
 }
@@ -213,6 +217,50 @@ async function checkForUpdate() {
     latestCommit: latest,
     checkedAt: nowIso(),
     available: locals.length > 0 && !locals.includes(latestKey),
+    lastError: ''
+  });
+}
+
+function writeVersionMarker(commit) {
+  try {
+    fs.mkdirSync(path.dirname(VERSION_MARKER), { recursive: true });
+    fs.writeFileSync(VERSION_MARKER, `${commit}\n`);
+    return true;
+  } catch (_error) {
+    return false;
+  }
+}
+
+// 没有 .git 的部署：把当前版本落到版本标记文件，后续检查更新即可识别
+async function markCurrentVersion(commit) {
+  const input = String(commit || '').trim().toLowerCase();
+  const current = readState();
+  const knownLatest = /^[0-9a-f]{40}$/.test(String(current.latestCommit || '').trim().toLowerCase())
+    ? String(current.latestCommit).trim().toLowerCase()
+    : '';
+  let target = '';
+
+  if (input) {
+    if (!/^[0-9a-f]{40}$/.test(input)) {
+      throw new Error('提交哈希需为 40 位十六进制字符');
+    }
+    target = input;
+  } else {
+    target = knownLatest || String(await getLatestCommit()).toLowerCase();
+  }
+
+  if (!writeVersionMarker(target)) {
+    throw new Error(`无法写入版本标记文件：${VERSION_MARKER}`);
+  }
+
+  const latest = knownLatest || target;
+  return writeState({
+    currentCommit: target,
+    currentKnown: true,
+    latestCommit: latest,
+    checkedAt: nowIso(),
+    available: latest !== target,
+    lastResult: 'mark',
     lastError: ''
   });
 }
@@ -395,11 +443,7 @@ async function runApplyJob(job) {
     }
 
     // 记录已应用的版本，供后续检查更新时识别当前版本
-    try {
-      fs.writeFileSync(VERSION_MARKER, `${latest}\n`);
-    } catch (_error) {
-      // 标记文件写入失败时仍以更新状态为准
-    }
+    writeVersionMarker(latest);
 
     writeState({
       currentCommit: latest,
@@ -456,6 +500,7 @@ module.exports = {
   DEFAULT_REPO,
   startAutoCheck,
   checkForUpdate,
+  markCurrentVersion,
   startApplyJob,
   getApplyJob,
   getPublicSettings

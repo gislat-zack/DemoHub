@@ -214,7 +214,7 @@ function layout({ title, content, currentUser = null, csrfToken = '', activeNav 
   <meta name="csrf-token" content="${escapeHtml(csrfToken || '')}">
   <title>${escapeHtml(pageTitle)}</title>
   ${favicon ? `<link rel="icon" href="${escapeHtml(favicon)}">` : ''}
-  <link rel="stylesheet" href="/admin-static/admin.css?v=20261221-site-remark">
+  <link rel="stylesheet" href="/admin-static/admin.css?v=20261221-version">
 </head>
 <body>
   <script>try{if(localStorage.getItem('demohub.navCollapsed')==='1')document.documentElement.classList.add('nav-collapsed');}catch(e){}</script>
